@@ -40,6 +40,7 @@ public unsafe class ResolutionManager : IDisposable
     public readonly Logger logger;
     private Configuration configuration;
     private ResizeState? resizeState = null;
+    private bool cursorConfined = false;
     private ulong DisableSetCursorPosAddr = 0;
     private ulong DisableSetCursorPosOrig = 0;
     private ulong DisableSetCursorPosOverride = 0x05C6909090909090;
@@ -231,8 +232,43 @@ public unsafe class ResolutionManager : IDisposable
         return handle;
     }
 
+    public void ConfineCursor()
+    {
+        var handle = GetGameWindowHandle();
+        if (resizeState == null || handle == HWND.Null || PInvoke.GetForegroundWindow() != handle)
+        {
+            cursorConfined = false;
+            return;
+        }
+        if (!configuration.KeepMouseInWindow)
+        {
+            ReleaseCursor();
+            return;
+        }
+        var origin = new Point(0, 0);
+        if (!PInvoke.GetClientRect(handle, out RECT area) || area.Width <= 0 || area.Height <= 0 || !PInvoke.ClientToScreen(handle, ref origin))
+        {
+            return;
+        }
+        area.left += origin.X;
+        area.right += origin.X;
+        area.top += origin.Y;
+        area.bottom += origin.Y;
+        cursorConfined = PInvoke.ClipCursor(&area);
+    }
+
+    private void ReleaseCursor()
+    {
+        if (cursorConfined)
+        {
+            PInvoke.ClipCursor((RECT*)null);
+            cursorConfined = false;
+        }
+    }
+
     public void RevertResolution()
     {
+        ReleaseCursor();
         if (resizeState is ResizeState state)
         {
             HWND handle = GetGameWindowHandle();

@@ -63,6 +63,7 @@ public class Configuration : IPluginConfiguration
     public bool KeepCutsceneCameraHorizontal = true;
     public bool WindowAlwaysOnTop = false;
     public bool WindowBorderless = true;
+    public bool KeepMouseInWindow = true;
 
     public int UITransitionAngle = 180;
 

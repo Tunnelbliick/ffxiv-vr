@@ -207,6 +207,7 @@ public unsafe class VRSession(
     {
         var ticks = gameClock.MarkFrame();
         firstPersonManager.Update();
+        resolutionManager.ConfineCursor();
         return ticks;
     }
 

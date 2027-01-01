@@ -8,6 +8,9 @@ MonitorFromWindow
 SetWindowPos
 SendMessage
 SetCursorPos
+ClipCursor
+ClientToScreen
+GetForegroundWindow
 AdjustWindowRectEx
 DwmGetWindowAttribute
 GetWindowLongPtr
