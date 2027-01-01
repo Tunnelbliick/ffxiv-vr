@@ -1,2 +1,2 @@
-# Keep the mouse inside the game window in VR
+# Scale the view all the way down to millimetre-sized characters
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
