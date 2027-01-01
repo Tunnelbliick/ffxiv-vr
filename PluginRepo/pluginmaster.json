@@ -3,7 +3,7 @@
     "Author": "Steelgunner90",
     "Name": "FFXIV VR (Pose Sync test)",
     "InternalName": "FfxivVR",
-    "AssemblyVersion": "0.0.85.7",
+    "AssemblyVersion": "0.0.85.8",
     "Description": "A VR mod for FFXIV. Run /vr to open settings. Test build with pose sync: other players with this build can see your VR head and hand movements (Sync tab).",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Tunnelbliick/ffxiv-vr",
@@ -17,10 +17,10 @@
     "LoadPriority": 69420,
     "Punchline": "A VR mod for FFXIV, with pose sync",
     "AcceptsFeedback": true,
-    "Changelog": "# Solve the body to the headset and scale the world with character size\r\nKeep the first person view on the real head at a smoothed anchor and bend,\r\ntwist and crouch the body to meet it. Place tracked hands from the camera\r\nthe frame uses, give elbows a natural bend, and hold then fade lost hands.\r\n\r\nScale eye separation, head movement and the near plane with the\r\ncharacter's size so shrinking and growing plugins look right in VR.\r\n\r\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
-    "DownloadLinkInstall": "https://github.com/Tunnelbliick/ffxiv-vr/releases/download/v0.0.85.7/FfxivVR.zip",
-    "DownloadLinkTesting": "https://github.com/Tunnelbliick/ffxiv-vr/releases/download/v0.0.85.7/FfxivVR.zip",
-    "DownloadLinkUpdate": "https://github.com/Tunnelbliick/ffxiv-vr/releases/download/v0.0.85.7/FfxivVR.zip",
-    "LastUpdated": 1798817761
+    "Changelog": "# Share crouching and keep the body under the headset\r\nSend the crouch depth in spare bits of the pose packet's flags, which\r\nolder clients ignore, and lower the hips with planted feet on both ends.\r\nMove the drawn body along when stepping away from the center on foot.\r\n\r\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "DownloadLinkInstall": "https://github.com/Tunnelbliick/ffxiv-vr/releases/download/v0.0.85.8/FfxivVR.zip",
+    "DownloadLinkTesting": "https://github.com/Tunnelbliick/ffxiv-vr/releases/download/v0.0.85.8/FfxivVR.zip",
+    "DownloadLinkUpdate": "https://github.com/Tunnelbliick/ffxiv-vr/releases/download/v0.0.85.8/FfxivVR.zip",
+    "LastUpdated": 1798818203
   }
 ]

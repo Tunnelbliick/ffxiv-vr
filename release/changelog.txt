@@ -1,9 +1,6 @@
-# Solve the body to the headset and scale the world with character size
-Keep the first person view on the real head at a smoothed anchor and bend,
-twist and crouch the body to meet it. Place tracked hands from the camera
-the frame uses, give elbows a natural bend, and hold then fade lost hands.
-
-Scale eye separation, head movement and the near plane with the
-character's size so shrinking and growing plugins look right in VR.
+# Share crouching and keep the body under the headset
+Send the crouch depth in spare bits of the pose packet's flags, which
+older clients ignore, and lower the hips with planted feet on both ends.
+Move the drawn body along when stepping away from the center on foot.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
