@@ -65,7 +65,7 @@ public class BodyIKTests
     {
         var yaw = float.DegreesToRadians(60);
         var deltas = BodyIK.SolveSpine(Joints, Neck, FaceOffset, RestEffector, MathFactory.YRotation(yaw), Quaternion<float>.Identity);
-        var expected = yaw * BodyIK.YawShares.Sum();
+        var expected = yaw * BodyIK.ChestYawShare;
         Assert.That(deltas[^1].GetYaw(), Is.EqualTo(expected).Within(1E-3f));
     }
 

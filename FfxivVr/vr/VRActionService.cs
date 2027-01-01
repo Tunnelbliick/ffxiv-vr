@@ -221,7 +221,7 @@ public unsafe partial class VRActionService(
         {
             var spaceLocation = new SpaceLocation(next: null);
             xr.LocateSpace(space, vrSpace.LocalSpace, predictedTime, ref spaceLocation).CheckResult("LocateSpace");
-            return spaceLocation.Pose;
+            return spaceLocation.LocationFlags.IsValidPose() ? spaceLocation.Pose : null;
         }
         else
         {

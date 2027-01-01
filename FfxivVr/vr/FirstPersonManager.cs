@@ -38,6 +38,26 @@ public unsafe class FirstPersonManager(
     }
     public bool IsFirstPerson { get; private set; } = false;
 
+    private const float DefaultHoldDistance = 2;
+    private const float ExitDistance = 1.5f;
+    private const float ZoomOutRoom = 0.9f;
+    private const float ZoomOutTolerance = 0.001f;
+    private float heldDistance = DefaultHoldDistance;
+
+    public static float HoldDistance(float min, float max)
+    {
+        if (!(min >= 0) || !(max > min))
+        {
+            return DefaultHoldDistance;
+        }
+        return Math.Clamp(DefaultHoldDistance, min, MathF.Max(min, max * ZoomOutRoom));
+    }
+
+    public static bool IsZoomedOut(float distance, float held, float hold)
+    {
+        return distance > MathF.Max(held, hold) + ZoomOutTolerance;
+    }
+
     private bool? WasInCombat = null;
     public void Update()
     {
@@ -47,6 +67,7 @@ public unsafe class FirstPersonManager(
         }
         var changed = false;
         var activeCamera = gameState.GetActiveCamera();
+        var holdDistance = HoldDistance(activeCamera->MinDistance, activeCamera->MaxDistance);
         if (configuration.AutoCombatViewMode != null && WasInCombat != null && WasInCombat != Conditions.Instance()->InCombat)
         {
             var CombatThirdPerson = configuration.AutoCombatViewMode == (int)Configuration.AutoCombatView.ThirdPerson;
@@ -70,7 +91,7 @@ public unsafe class FirstPersonManager(
             changed = true;
         }
         // Or zooming out while in first person
-        else if (IsFirstPerson && activeCamera->Distance > 2)
+        else if (IsFirstPerson && IsZoomedOut(activeCamera->Distance, heldDistance, holdDistance))
         {
             IsFirstPerson = false;
             changed = true;
@@ -78,14 +99,14 @@ public unsafe class FirstPersonManager(
         WasInCombat = Conditions.Instance()->InCombat;
         if (IsFirstPerson)
         {
-            // Fix the distance to 2 so we can detect the zoom
-            activeCamera->Distance = 2;
+            activeCamera->Distance = holdDistance;
+            heldDistance = holdDistance;
         }
         if (changed)
         {
             if (changed && !IsFirstPerson)
             {
-                activeCamera->Distance = 1.5f;
+                activeCamera->Distance = MathF.Min(ExitDistance, holdDistance);
             }
             if (configuration.RecenterOnViewChange)
             {
@@ -155,13 +176,13 @@ public unsafe class FirstPersonManager(
             // Any difference in rotation we assume is from the player rotating their character
             // Compute the difference and apply it to the offset
             var off = offset ?? character->Rotation - yaw + MathF.PI;
-            offset = off;
             if (lastRotation is { } r)
             {
                 // Use camera rotation instead so that auto face target works
                 var delta = (camera->DirH - r) % (MathF.PI * 2);
-                offset += delta;
+                off += delta;
             }
+            offset = off;
             character->SetRotation(yaw + off + MathF.PI);
             camera->DirH = yaw + off;
             lastRotation = camera->DirH;

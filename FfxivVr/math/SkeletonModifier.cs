@@ -3,7 +3,6 @@ using FFXIVClientStructs.FFXIV.Client.Graphics.Render;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
 using FFXIVClientStructs.Havok.Animation.Rig;
 using Silk.NET.Maths;
-using Silk.NET.OpenXR;
 using System;
 using System.Collections.Generic;
 
@@ -179,32 +178,6 @@ public unsafe class SkeletonModifier(
         local->Rotation = Quaternion<float>.Normalize(local->Rotation.ToQuaternion() * current.Inverse() * blended).ToQuaternion();
     }
 
-    public void RotateHand(Posef palmPose, string handBoneName, string wristBoneName, SkeletonStructure structure, hkaPose* pose, Quaternion<float> skeletonRotation)
-    {
-        var desiredRotation = palmPose.Orientation.ToQuaternion();
-
-        if (structure.GetBone(handBoneName) is not Bone hand)
-        {
-            return;
-        }
-        if (structure.GetBone(wristBoneName) is not Bone wristBone)
-        {
-            return;
-        }
-        var globalHandRotation = hand.GetModelTransforms(pose)->Rotation.ToQuaternion();
-        var flipHand = handBoneName == HumanBones.HandLeft ? -90 : 90;
-        var handTransforms = hand.GetLocalTransforms(pose);
-        handTransforms->Rotation = (handTransforms->Rotation.ToQuaternion()
-            * Quaternion<float>.Inverse(globalHandRotation)
-            * skeletonRotation
-            * desiredRotation
-            * y180
-            * MathFactory.YRotation(float.DegreesToRadians(-90))
-            * MathFactory.XRotation(float.DegreesToRadians(flipHand))).ToQuaternion();
-
-        DistributeWristTwist(hand, wristBone, pose);
-    }
-
     private const float WristTwistFraction = 0.5f;
 
     public void DistributeWristTwist(Bone hand, Bone wrist, hkaPose* pose)
@@ -219,46 +192,66 @@ public unsafe class SkeletonModifier(
 
     private Quaternion<float> y180 = MathFactory.YRotation(float.DegreesToRadians(180));
 
-    public void UpdateArmIK(Posef wrist, hkaPose* pose, SkeletonStructure structure, Vector3D<float> head, string arm, string forearm, string hand, Quaternion<float> skeletonRotation)
+    private static readonly string[] LeftArm = [HumanBones.ArmLeft, HumanBones.ForearmLeft, HumanBones.HandLeft, HumanBones.WristLeft];
+    private static readonly string[] RightArm = [HumanBones.ArmRight, HumanBones.ForearmRight, HumanBones.HandRight, HumanBones.WristRight];
+
+    public void UpdateArm(hkaPose* pose, SkeletonStructure structure, bool left, Vector3D<float> target, Quaternion<float> handOrientation, Quaternion<float> skeletonRotation)
     {
-        var targetHandPosition = Vector3D.Transform(wrist.Position.ToVector3D(), skeletonRotation) + head;
-
-        if (structure.GetBone(arm) is not Bone armBone)
+        var names = left ? LeftArm : RightArm;
+        if (structure.GetBone(names[0]) is not Bone arm
+            || structure.GetBone(names[1]) is not Bone forearm
+            || structure.GetBone(names[2]) is not Bone hand
+            || structure.GetBone(names[3]) is not Bone wrist
+            || structure.GetBone(HumanBones.SpineC) is not Bone spine)
         {
             return;
         }
-        if (structure.GetBone(forearm) is not Bone forearmBone)
+        var spineTransforms = spine.GetModelTransforms(pose);
+        var chest = Quaternion<float>.Normalize(spineTransforms->Rotation.ToQuaternion() * structure.GetReferenceModelRotation(spine).Inverse());
+        var toChest = chest.Inverse();
+        var armPosition = arm.GetModelTransforms(pose)->Translation.ToVector3D();
+        var forearmPosition = forearm.GetModelTransforms(pose)->Translation.ToVector3D();
+        var handPosition = hand.GetModelTransforms(pose)->Translation.ToVector3D();
+        var armRotation = arm.GetModelTransforms(pose)->Rotation.ToQuaternion();
+        var forearmRotation = forearm.GetModelTransforms(pose)->Rotation.ToQuaternion();
+        var armLength = (forearmPosition - armPosition).Length + (handPosition - forearmPosition).Length;
+        if (armLength <= 0)
         {
             return;
         }
-        if (structure.GetBone(hand) is not Bone handBone)
+
+        var side = Vector3D.Transform(armPosition - spineTransforms->Translation.ToVector3D(), toChest).X;
+        var reach = Vector3D.Transform(target - armPosition, toChest) / armLength;
+        var pole = Vector3D.Transform(ArmPose.ElbowPole(reach, MathF.Sign(side)), chest);
+        var rotations = ik.Solve2Bone(armPosition, forearmPosition, handPosition, target, pole);
+        SetModelRotation(arm, pose, rotations.Upper * armRotation, 1);
+        SetModelRotation(forearm, pose, rotations.Lower * forearmRotation, 1);
+
+        var flipHand = left ? -90 : 90;
+        var handRotation = Quaternion<float>.Normalize(skeletonRotation
+            * handOrientation
+            * y180
+            * MathFactory.YRotation(float.DegreesToRadians(-90))
+            * MathFactory.XRotation(float.DegreesToRadians(flipHand)));
+        SwivelElbow(pose, arm, forearm, hand, handRotation);
+        SetModelRotation(hand, pose, handRotation, 1);
+        DistributeWristTwist(hand, wrist, pose);
+    }
+
+    private void SwivelElbow(hkaPose* pose, Bone arm, Bone forearm, Bone hand, Quaternion<float> handRotation)
+    {
+        var armTransforms = arm.GetModelTransforms(pose);
+        var armRotation = armTransforms->Rotation.ToQuaternion();
+        var toHand = hand.GetModelTransforms(pose)->Translation.ToVector3D() - armTransforms->Translation.ToVector3D();
+        if (toHand.Length < 1E-3f)
         {
             return;
         }
-
-        var armTransforms = armBone.GetModelTransforms(pose);
-        var forearmTransforms = forearmBone.GetModelTransforms(pose);
-        var handTransforms = handBone.GetModelTransforms(pose);
-
-        var globalArmRotation = armTransforms->Rotation.ToQuaternion();
-        var globalForearmRotation = forearmTransforms->Rotation.ToQuaternion();
-
-        var armPosition = armTransforms->Translation.ToVector3D();
-        var forearmPosition = forearmTransforms->Translation.ToVector3D();
-        var handPosition = handTransforms->Translation.ToVector3D();
-
-        var (rotation1, rotation2) = ik.Calculate2Bone(
-            armPosition,
-            forearmPosition,
-            handPosition,
-            targetHandPosition,
-            new Vector3D<float>(0, 0, -1));
-
-        var armLocal = armBone.GetLocalTransforms(pose);
-        armLocal->Rotation = (armLocal->Rotation.ToQuaternion() * globalArmRotation.Inverse() * rotation1 * globalArmRotation).ToQuaternion();
-
-        var forearmLocal = forearmBone.GetLocalTransforms(pose);
-        forearmLocal->Rotation = (forearmLocal->Rotation.ToQuaternion() * globalForearmRotation.Inverse() * rotation2 * globalForearmRotation).ToQuaternion();
+        var forearmRotation = forearm.GetModelTransforms(pose)->Rotation.ToQuaternion();
+        var forearmAxis = Vector3D.Normalize(hand.ReferencePose.Translation.ToVector3D());
+        var twist = forearmRotation.Inverse() * handRotation * hand.ReferencePose.Rotation.ToQuaternion().Inverse();
+        var swivel = Quaternion<float>.CreateFromAxisAngle(Vector3D.Normalize(toHand), ArmPose.ElbowSwivel(twist, forearmAxis));
+        SetModelRotation(arm, pose, swivel * armRotation, 1);
     }
 
     public Matrix4X4<float>? GetMountTransform(Character* mountObject)

@@ -41,6 +41,7 @@ public static class HumanBones
     public static string PinkyFingerRightA = "j_ko_a_r";
     public static string PinkyFingerRightB = "j_ko_b_r";
 
+    public static string Abdomen = "n_hara";
     public static string Waist = "j_kosi";
     public static string LegLeftA = "j_asi_a_l";
     public static string LegLeftB = "j_asi_b_l";

@@ -144,7 +144,7 @@ public class SyncProtocolTests
     [Test]
     public void HeadRotationIsClamped()
     {
-        var clamped = SyncSkeletonModifier.ClampHeadRotation(MathFactory.YRotation(float.DegreesToRadians(170)));
+        var clamped = SyncSkeletonModifier.ClampHeadRotation(MathFactory.YRotation(float.DegreesToRadians(100)));
         Assert.That(clamped.ToYawPitchRoll().yaw, Is.EqualTo(float.DegreesToRadians(80)).Within(0.001f));
         var small = MathFactory.XRotation(0.2f);
         Assert.That(AngleBetween(SyncSkeletonModifier.ClampHeadRotation(small), small), Is.LessThan(0.001f));

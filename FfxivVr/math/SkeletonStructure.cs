@@ -47,6 +47,23 @@ public unsafe class SkeletonStructure
         return bonesByType.GetValueOrDefault(boneName);
     }
 
+    internal Bone? GetParent(Bone bone)
+    {
+        return bone.Parent >= 0 ? bonesByInternalIndex[bone.Parent] : null;
+    }
+
+    internal bool IsAncestor(Bone ancestor, Bone bone)
+    {
+        for (var parent = bone.Parent; parent >= 0; parent = bonesByInternalIndex[parent].Parent)
+        {
+            if (parent == ancestor.Index)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private Dictionary<int, Quaternion<float>> referenceModelRotations = new();
     public Quaternion<float> GetReferenceModelRotation(Bone bone)
     {
@@ -61,6 +78,17 @@ public unsafe class SkeletonStructure
         }
         referenceModelRotations[bone.Index] = rotation;
         return rotation;
+    }
+
+    public Vector3D<float> GetReferenceModelPosition(Bone bone)
+    {
+        var position = bone.ReferencePose.Translation.ToVector3D();
+        if (bone.Parent < 0)
+        {
+            return position;
+        }
+        var parent = bonesByInternalIndex[bone.Parent];
+        return GetReferenceModelPosition(parent) + Vector3D.Transform(position, GetReferenceModelRotation(parent));
     }
 
     public List<Bone> GetChildren(Bone bone, Func<string, bool>? filter)

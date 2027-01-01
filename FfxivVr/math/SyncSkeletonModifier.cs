@@ -11,14 +11,20 @@ public unsafe class SyncSkeletonModifier(
 {
     private const float NeckShare = 0.35f;
     private static readonly float MaxHeadYaw = float.DegreesToRadians(80);
+    private static readonly float TurnedAwayYaw = float.DegreesToRadians(110);
     private static readonly float MaxHeadPitch = float.DegreesToRadians(60);
     private static readonly float MaxHeadRoll = float.DegreesToRadians(40);
     private static readonly Quaternion<float> VRToModelForward = MathFactory.YRotation(MathF.PI);
     private static readonly int NeckIndex = SyncBones.IndexOf(HumanBones.Neck);
 
+    public static Quaternion<float> ToModelRotation(Quaternion<float> skeletonWorldRotation, float yaw)
+    {
+        return Quaternion<float>.Normalize(skeletonWorldRotation.Inverse() * MathFactory.YRotation(yaw));
+    }
+
     public static Quaternion<float> ComputeHeadRotation(Quaternion<float> skeletonWorldRotation, float cameraYRotation, Quaternion<float> hmdOrientation)
     {
-        var skeletonRotation = MathFactory.YRotation(cameraYRotation) / skeletonWorldRotation;
+        var skeletonRotation = ToModelRotation(skeletonWorldRotation, cameraYRotation);
         return Quaternion<float>.Normalize(skeletonRotation * hmdOrientation * VRToModelForward.Inverse());
     }
 
@@ -37,11 +43,20 @@ public unsafe class SyncSkeletonModifier(
         return Quaternion<float>.Normalize(chest * ClampHeadRotation(chest.Inverse() * head));
     }
 
+    public static float LimitYaw(float yaw)
+    {
+        var turn = MathF.Abs(yaw);
+        var limited = turn <= TurnedAwayYaw
+            ? MathF.Min(turn, MaxHeadYaw)
+            : MaxHeadYaw * MathF.Max(0, MathF.PI - turn) / (MathF.PI - TurnedAwayYaw);
+        return MathF.CopySign(limited, yaw);
+    }
+
     public static Quaternion<float> ClampHeadRotation(Quaternion<float> head)
     {
         var (yaw, pitch, roll) = head.ToYawPitchRoll();
         return Quaternion<float>.CreateFromYawPitchRoll(
-            Math.Clamp(yaw, -MaxHeadYaw, MaxHeadYaw),
+            LimitYaw(yaw),
             Math.Clamp(pitch, -MaxHeadPitch, MaxHeadPitch),
             Math.Clamp(roll, -MaxHeadRoll, MaxHeadRoll));
     }
@@ -139,7 +154,7 @@ public unsafe class SyncSkeletonModifier(
         }
     }
 
-    private void ApplyHead(hkaPose* pose, SkeletonStructure structure, Quaternion<float> head, bool neckSynced, float weight)
+    internal void ApplyHead(hkaPose* pose, SkeletonStructure structure, Quaternion<float> head, bool neckSynced, float weight)
     {
         if (structure.GetBone(HumanBones.Face) is not Bone face)
         {

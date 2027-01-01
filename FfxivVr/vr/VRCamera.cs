@@ -14,7 +14,6 @@ FirstPersonManager firstPersonManager,
 CameraShake cameraShake
 )
 {
-    private float near = 0.1f;
     private Matrix4X4<float>? lastWrittenView;
 
     internal bool IsLastWrittenView(Matrix4X4<float> view)
@@ -22,8 +21,14 @@ CameraShake cameraShake
         return lastWrittenView is { } last && last == view;
     }
 
-    internal Matrix4x4 ComputeGameProjectionMatrix(View view)
+    private Vector3D<float> ToGameUnits(Vector3D<float> position, ViewScale viewScale)
     {
+        return position * (viewScale.WorldSize / configuration.WorldScale);
+    }
+
+    public static Matrix4x4 ComputeGameProjectionMatrix(View view, ViewScale viewScale)
+    {
+        var near = viewScale.NearPlane;
         var left = MathF.Tan(view.Fov.AngleLeft) * near;
         var right = MathF.Tan(view.Fov.AngleRight) * near;
         var down = MathF.Tan(view.Fov.AngleDown) * near;
@@ -86,32 +91,33 @@ CameraShake cameraShake
         );
     }
 
-    internal Matrix4x4 ComputeEyeDeltaView(View centerView, View eyeView)
+    public Matrix4x4 ComputeEyeDeltaView(View centerView, View eyeView, ViewScale viewScale)
     {
-        var centerToWorld = ComputeEyeToWorld(centerView);
-        Matrix4X4.Invert(ComputeEyeToWorld(eyeView), out var worldToEye);
+        var centerToWorld = ComputeEyeToWorld(centerView, viewScale);
+        Matrix4X4.Invert(ComputeEyeToWorld(eyeView, viewScale), out var worldToEye);
         var deltaView = Matrix4X4.Multiply(centerToWorld, worldToEye);
         return Matrix4x4.Transpose(deltaView.ToMatrix4x4());
     }
 
-    private Matrix4X4<float> ComputeEyeToWorld(View view)
+    private Matrix4X4<float> ComputeEyeToWorld(View view, ViewScale viewScale)
     {
-        var position = view.Pose.Position.ToVector3D() / configuration.WorldScale;
+        var position = ToGameUnits(view.Pose.Position.ToVector3D(), viewScale);
         return Matrix4X4.CreateFromQuaternion(view.Pose.Orientation.ToQuaternion()) * Matrix4X4.CreateTranslation(position);
     }
 
-    internal Matrix4X4<float> ComputeGameViewMatrix(View view, VRCameraMode cameraMode, GameCamera gameCamera)
+    internal Matrix4X4<float> ComputeGameViewMatrix(View view, VRCameraMode cameraMode, GameCamera gameCamera, ViewScale viewScale)
     {
         var cameraPosition = cameraMode.GetCameraPosition(gameCamera);
         var shakeRotation = Matrix4X4<float>.Identity;
         if (configuration.CameraShake > 0)
         {
-            cameraPosition += cameraShake.ScaledOffset(configuration.CameraShake) * cameraMode.ShakeOffsetAxes + cameraShake.ScaledEyeOffset(configuration.CameraShake);
+            var shakeOffset = cameraShake.ScaledOffset(configuration.CameraShake) * cameraMode.ShakeOffsetAxes + cameraShake.ScaledEyeOffset(configuration.CameraShake);
+            cameraPosition += shakeOffset * viewScale.ShakeScale;
             shakeRotation = cameraShake.RotationMatrix(configuration.CameraShake);
         }
 
         var gameViewMatrix = shakeRotation * cameraMode.GetRotationMatrix(gameCamera) * Matrix4X4.CreateTranslation(cameraPosition);
-        var scaledPosition = view.Pose.Position.ToVector3D() / configuration.WorldScale;
+        var scaledPosition = ToGameUnits(view.Pose.Position.ToVector3D(), viewScale);
         var vrViewMatrix = Matrix4X4.CreateFromQuaternion(view.Pose.Orientation.ToQuaternion()) * Matrix4X4.CreateTranslation(scaledPosition);
 
         var viewMatrix = vrViewMatrix * gameViewMatrix;
@@ -119,17 +125,18 @@ CameraShake cameraShake
         return invertedViewMatrix;
     }
 
-    internal Vector3D<float> ComputeHeadWorldPosition(View left, View right, VRCameraMode cameraMode, GameCamera gameCamera)
+    public Vector3D<float> ComputeHeadWorldPosition(View left, View right, VRCameraMode cameraMode, GameCamera gameCamera, ViewScale viewScale)
     {
         var headPosition = cameraMode.UseHeadMovement
-            ? (left.Pose.Position.ToVector3D() + right.Pose.Position.ToVector3D()) / 2 / configuration.WorldScale
+            ? ToGameUnits((left.Pose.Position.ToVector3D() + right.Pose.Position.ToVector3D()) / 2, viewScale)
             : Vector3D<float>.Zero;
         var gameViewMatrix = cameraMode.GetRotationMatrix(gameCamera) * Matrix4X4.CreateTranslation(cameraMode.GetCameraPosition(gameCamera));
         return Vector3D.Transform(headPosition, gameViewMatrix);
     }
 
-    internal Matrix4X4<float> ComputeVRViewProjectionMatrix(View view)
+    public Matrix4X4<float> ComputeVRViewProjectionMatrix(View view, ViewScale viewScale)
     {
+        var near = viewScale.UINearPlane;
         var rotation = Matrix4X4.CreateFromQuaternion(view.Pose.Orientation.ToQuaternion());
         var translation = Matrix4X4.CreateTranslation(view.Pose.Position.ToVector3D() / configuration.WorldScale);
         var toView = Matrix4X4.Multiply(rotation, translation);
@@ -148,7 +155,7 @@ CameraShake cameraShake
         return Matrix4X4.Multiply(viewInverted, proj);
     }
 
-    public unsafe VRCameraMode GetVRCameraType(float? localSpaceHeight, bool hasBodyData)
+    public unsafe VRCameraMode GetVRCameraType(float? localSpaceHeight, bool hasBodyData, ViewScale viewScale)
     {
         var characterBase = gameState.GetCharacterBase();
         var distance = gameState.GetGameCameraDistance();
@@ -163,17 +170,21 @@ CameraShake cameraShake
                 return new OrbitCamera();
             }
         }
+        else if (firstPersonManager.IsFirstPerson && !hasBodyData && configuration.BodyFollowsHeadset)
+        {
+            return new HeadsetFirstPersonCamera(configuration.FirstPersonHeightOffset * viewScale.CharacterSize, viewScale.CharacterSize);
+        }
         else if (firstPersonManager.IsFirstPerson && (hasBodyData || configuration.LockToHead))
         {
-            return new BodyTrackingCamera(configuration.FirstPersonHeightOffset);
+            return new BodyTrackingCamera(configuration.FirstPersonHeightOffset * viewScale.CharacterSize);
         }
         else if (firstPersonManager.IsFirstPerson && configuration.FollowCharacter)
         {
-            return new FollowingFirstPersonCamera(configuration.FirstPersonHeightOffset);
+            return new FollowingFirstPersonCamera(configuration.FirstPersonHeightOffset * viewScale.CharacterSize);
         }
         else if (firstPersonManager.IsFirstPerson)
         {
-            return new FirstPersonCamera(configuration.FirstPersonHeightOffset);
+            return new FirstPersonCamera(configuration.FirstPersonHeightOffset * viewScale.CharacterSize);
         }
         else if (localSpaceHeight is float height && characterBase != null && distance is float d)
         {
@@ -181,7 +192,7 @@ CameraShake cameraShake
                 groundPosition: characterBase->Position.Y,
                 height: height + configuration.FloorHeightOffset,
                 distance: d,
-                worldScale: configuration.WorldScale,
+                worldScale: configuration.WorldScale / viewScale.WorldSize,
                 sideOffset: configuration.ThirdPersonCameraSideOffset,
                 forwardOffset: configuration.ThirdPersonCameraForwardOffset);
         }
@@ -216,19 +227,19 @@ CameraShake cameraShake
                 globalHead = Vector3D.Transform(h, t);
             }
         }
-        return new GameCamera(position, lookAt, globalHead, gameState.GetFixedHeadPosition(), firstPersonManager.GetOffset());
+        return new GameCamera(position, lookAt, globalHead, gameModifier.GetFixedHeadPosition(), firstPersonManager.GetOffset(), gameModifier.GetHeadAnchor());
     }
 
-    internal unsafe void UpdateCamera(Camera* camera, GameCamera? gameCamera, VRCameraMode cameraType, View view)
+    internal unsafe void UpdateCamera(Camera* camera, GameCamera? gameCamera, VRCameraMode cameraType, View view, ViewScale viewScale)
     {
-        camera->RenderCamera->ProjectionMatrix = ComputeGameProjectionMatrix(view);
+        camera->RenderCamera->ProjectionMatrix = ComputeGameProjectionMatrix(view, viewScale);
         camera->RenderCamera->ProjectionMatrix2 = camera->RenderCamera->ProjectionMatrix;
 
         if (gameCamera == null)
         {
             return;
         }
-        camera->RenderCamera->ViewMatrix = ComputeGameViewMatrix(view, cameraType, gameCamera).ToMatrix4x4();
+        camera->RenderCamera->ViewMatrix = ComputeGameViewMatrix(view, cameraType, gameCamera, viewScale).ToMatrix4x4();
         camera->ViewMatrix = camera->RenderCamera->ViewMatrix;
         lastWrittenView = camera->RenderCamera->ViewMatrix.ToMatrix4X4();
 

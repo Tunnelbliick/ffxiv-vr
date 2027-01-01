@@ -8,11 +8,11 @@ pub struct WorldViewProjMatrix {
 }
 
 impl WorldViewProjMatrix {
-    pub fn is_view_projection_matrix(&self) -> bool {
+    pub fn is_view_projection_matrix(&self, near: f32) -> bool {
         approximately(self.matrix.m31, 0.0)
             && approximately(self.matrix.m32, 0.0)
             && approximately(self.matrix.m33, 0.0)
-            && approximately(self.matrix.m34, 0.1)
+            && approximately(self.matrix.m34, near)
     }
 
     pub fn is_camera_relative(&self) -> bool {
@@ -26,7 +26,7 @@ pub fn modify_world_view_proj_matrix(
     buffer: &mut WorldViewProjMatrix,
     camera: &CameraState,
 ) -> bool {
-    if !buffer.is_view_projection_matrix() {
+    if !buffer.is_view_projection_matrix(camera.near_plane()) {
         return false;
     }
     let Some(inverse_projection) = camera.original_projection().transpose().invert() else {
@@ -47,6 +47,7 @@ pub fn modify_world_view_proj_matrix(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera_state::DEFAULT_NEAR_PLANE;
     use crate::modifiers::camera_parameters::{CameraParameters, modify_camera_parameters};
     use crate::modifiers::vs_view_projection_matrix::VSViewProjectionMatrix;
 
@@ -87,11 +88,11 @@ mod tests {
         let buffer = WorldViewProjMatrix {
             matrix: snow_world_view_projection(),
         };
-        assert!(buffer.is_view_projection_matrix());
+        assert!(buffer.is_view_projection_matrix(DEFAULT_NEAR_PLANE));
         let decal = VSViewProjectionMatrix {
             matrix: snow_world_view_projection(),
         };
-        assert!(!decal.is_view_projection_matrix());
+        assert!(!decal.is_view_projection_matrix(DEFAULT_NEAR_PLANE));
     }
 
     #[test]
@@ -114,6 +115,28 @@ mod tests {
     }
 
     #[test]
+    fn follows_a_smaller_near_plane() {
+        let mut near_projection = projection();
+        near_projection.m34 = 0.0125;
+        let mut camera = CameraState::new();
+        let mut buf: CameraParameters = unsafe { std::mem::zeroed() };
+        buf.projection_matrix = near_projection;
+        buf.a_main_view_to_projection_matrix = near_projection;
+        buf.projection_matrix_prev = near_projection;
+        modify_camera_parameters(&mut buf, &mut camera);
+        camera.update_camera(0, Mat4::IDENTITY, Some(near_projection));
+        camera.set_active_eye(Some(0));
+
+        let mut matrix = snow_world_view_projection();
+        let mut stale = WorldViewProjMatrix { matrix };
+        assert!(!modify_world_view_proj_matrix(&mut stale, &camera));
+        matrix.m34 = 0.0125;
+        let mut buffer = WorldViewProjMatrix { matrix };
+        assert!(modify_world_view_proj_matrix(&mut buffer, &camera));
+        assert!((buffer.matrix.m34 - 0.0125).abs() < 1e-5);
+    }
+
+    #[test]
     fn applies_eye_offset() {
         let mut eye_view = Mat4::IDENTITY;
         eye_view.m14 = 0.032;
@@ -131,7 +154,7 @@ mod tests {
         let stars = WorldViewProjMatrix {
             matrix: star_world_view_projection(),
         };
-        assert!(stars.is_view_projection_matrix());
+        assert!(stars.is_view_projection_matrix(DEFAULT_NEAR_PLANE));
         assert!(stars.is_camera_relative());
         let snow = WorldViewProjMatrix {
             matrix: snow_world_view_projection(),

@@ -58,6 +58,11 @@ internal static unsafe class XRExtensions
         return result;
     }
 
+    internal static bool IsValidPose(this SpaceLocationFlags flags)
+    {
+        return flags.IsValidOrientation() && (flags & SpaceLocationFlags.PositionValidBit) != 0;
+    }
+
     internal static bool IsValidOrientation(this SpaceLocationFlags flags)
     {
         return (flags & SpaceLocationFlags.OrientationValidBit) != 0;

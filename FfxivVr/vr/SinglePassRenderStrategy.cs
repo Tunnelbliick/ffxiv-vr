@@ -99,22 +99,22 @@ public unsafe class SinglePassRenderStrategy(
         return pluginInterface.ConfigDirectory.FullName;
     }
 
-    public void PrepareCameraPhase(View[] views, VRInputData inputData, VRCameraMode cameraType)
+    public void PrepareCameraPhase(View[] views, VRInputData inputData, VRCameraMode cameraType, ViewScale viewScale)
     {
-        VRSessionData = new VRSessionData(views, inputData, cameraType);
+        VRSessionData = new VRSessionData(views, inputData, cameraType, viewScale);
     }
 
-    private void SetEyeProjections(View[] views)
+    private void SetEyeProjections(View[] views, ViewScale viewScale)
     {
         var centerView = vrCamera.ComputeCenterView(views[Eye.Left.ToIndex()], views[Eye.Right.ToIndex()]);
-        SetEyeProjection(Eye.Left, centerView, views[Eye.Left.ToIndex()]);
-        SetEyeProjection(Eye.Right, centerView, views[Eye.Right.ToIndex()]);
+        SetEyeProjection(Eye.Left, centerView, views[Eye.Left.ToIndex()], viewScale);
+        SetEyeProjection(Eye.Right, centerView, views[Eye.Right.ToIndex()], viewScale);
     }
 
-    private void SetEyeProjection(Eye eye, View centerView, View eyeView)
+    private void SetEyeProjection(Eye eye, View centerView, View eyeView, ViewScale viewScale)
     {
-        var deltaView = vrCamera.ComputeEyeDeltaView(centerView, eyeView);
-        var projection = Matrix4x4.Transpose(vrCamera.ComputeGameProjectionMatrix(eyeView));
+        var deltaView = vrCamera.ComputeEyeDeltaView(centerView, eyeView, viewScale);
+        var projection = Matrix4x4.Transpose(VRCamera.ComputeGameProjectionMatrix(eyeView, viewScale));
         ffxivVrNative.SetProjectionMatrix(eye, (float*)&deltaView, (float*)&projection);
     }
     public void UpdateCamera(Camera* camera)
@@ -131,7 +131,7 @@ public unsafe class SinglePassRenderStrategy(
                 var headCenter = (phase.Views[Eye.Left.ToIndex()].Pose.Position.ToVector3D() + phase.Views[Eye.Right.ToIndex()].Pose.Position.ToVector3D()) / 2;
                 centerView.Pose.Position = (centerView.Pose.Position.ToVector3D() - headCenter).ToVector3f();
             }
-            vrCamera.UpdateCamera(camera, phase.GetGameCamera(vrCamera.CreateGameCamera), phase.CameraMode, centerView);
+            vrCamera.UpdateCamera(camera, phase.GetGameCamera(vrCamera.CreateGameCamera), phase.CameraMode, centerView, phase.ViewScale);
         }
     }
 
@@ -181,7 +181,7 @@ public unsafe class SinglePassRenderStrategy(
         }
         if (RenderSessionData is VRSessionData render)
         {
-            SetEyeProjections(render.Views);
+            SetEyeProjections(render.Views, render.ViewScale);
             ffxivVrNative.SetNameplateAnchors(render.NameplateAnchors);
         }
         ExecuteCommandsForEye(context, Eye.Left, executeOriginal);
@@ -206,8 +206,8 @@ public unsafe class SinglePassRenderStrategy(
             if (frameState.ShouldRender == 1)
             {
                 ffxivVrNative.SetRenderHooksEnabled(false);
-                var leftLayer = renderer.RenderEye(new EyeRender(Eye.Left, render.Views[Eye.Left.ToIndex()]), inputManager.GetAimLine(AimType.Head, render.VRInputData));
-                var rightLayer = renderer.RenderEye(new EyeRender(Eye.Right, render.Views[Eye.Right.ToIndex()]), inputManager.GetAimLine(AimType.Head, render.VRInputData));
+                var leftLayer = renderer.RenderEye(new EyeRender(Eye.Left, render.Views[Eye.Left.ToIndex()], render.ViewScale), inputManager.GetAimLine(AimType.Head, render.VRInputData));
+                var rightLayer = renderer.RenderEye(new EyeRender(Eye.Right, render.Views[Eye.Right.ToIndex()], render.ViewScale), inputManager.GetAimLine(AimType.Head, render.VRInputData));
                 ffxivVrNative.SetRenderHooksEnabled(true);
                 renderer.EndFrame(frameState, render.Views, [leftLayer, rightLayer]);
             }

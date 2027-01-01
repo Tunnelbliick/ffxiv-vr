@@ -78,7 +78,7 @@ pub(super) unsafe fn try_modify_camera_buffer(
 
     if byte_width == LIGHT_PARAM_BUFFER_SIZE {
         let decal = unsafe { &mut *(data as *mut DecalParameter) };
-        if decal.is_decal_parameter() {
+        if decal.is_decal_parameter(app.camera.near_plane()) {
             return modify_decal_parameter(decal, &app.camera);
         }
         let buffer = unsafe { &mut *(data as *mut LightParamBuffer) };

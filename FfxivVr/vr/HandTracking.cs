@@ -1,7 +1,6 @@
 using Silk.NET.OpenXR;
 using Silk.NET.OpenXR.Extensions.EXT;
 using System;
-using System.Linq;
 
 namespace FfxivVR;
 
@@ -85,8 +84,8 @@ public unsafe class HandTracking(
             }
             result.CheckResult("LocateHandJointsEXT");
         }
-        var leftValid = leftHand.Any(j => j.LocationFlags != 0);
-        var rightValid = rightHand.Any(j => j.LocationFlags != 0);
+        var leftValid = leftHand[(int)HandJointEXT.WristExt].LocationFlags.IsValidPose();
+        var rightValid = rightHand[(int)HandJointEXT.WristExt].LocationFlags.IsValidPose();
         bool isFromController = (leftDataSource.IsActive != 0 && leftDataSource.DataSource == HandTrackingDataSourceEXT.ControllerExt) ||
             (rightDataSource.IsActive != 0 && rightDataSource.DataSource == HandTrackingDataSourceEXT.ControllerExt);
         // This seems to sometimes return true for a frame after the controller is no longer being tracked so make sure this is true for at least 2 frames as a work around

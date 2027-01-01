@@ -42,6 +42,10 @@ public unsafe class VRSession(
 )
 {
     private readonly BodyYaw bodyYaw = new();
+    private readonly BodyOrigin bodyOrigin = new();
+    private int lastRecenter;
+
+    private static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
     public void Initialize()
     {
@@ -86,7 +90,7 @@ public unsafe class VRSession(
         if (camera->RenderCamera != null)
         {
             var gameView = camera->RenderCamera->ViewMatrix.ToMatrix4X4();
-            cameraShake.Update(camera->LookAtVector.ToVector3D(), gameState.GetFixedHeadPosition(), camera->Position.ToVector3D(), vrCamera.IsLastWrittenView(gameView) ? null : gameView, Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
+            cameraShake.Update(camera->LookAtVector.ToVector3D(), gameState.GetFixedHeadPosition(), camera->Position.ToVector3D(), vrCamera.IsLastWrittenView(gameView) ? null : gameView, Now);
         }
         renderStrategy.UpdateCamera(camera);
     }
@@ -94,7 +98,6 @@ public unsafe class VRSession(
     public void RecenterCamera()
     {
         vrSpace.RecenterCamera();
-        bodyYaw.Reset();
     }
 
     public void ResetView()
@@ -109,8 +112,13 @@ public unsafe class VRSession(
         {
             return;
         }
+        gameModifier.SampleAnimatedPose();
+        UpdateTrackedBody();
         gameModifier.HideHeadMesh();
+    }
 
+    private void UpdateTrackedBody()
+    {
         if (renderStrategy.VRSessionData is not VRSessionData phase)
         {
             return;
@@ -120,28 +128,36 @@ public unsafe class VRSession(
         {
             return;
         }
+        if (lastRecenter != vrSpace.RecenterCount)
+        {
+            lastRecenter = vrSpace.RecenterCount;
+            bodyYaw.Reset();
+            bodyOrigin.Reset();
+        }
         var left = phase.Views[Eye.Left.ToIndex()];
         var right = phase.Views[Eye.Right.ToIndex()];
         var hmdOrientation = vrCamera.ComputeCenterView(left, right).Pose.Orientation;
-        var trackingYaw = TrackingYaw(gameCamera, hmdOrientation.ToQuaternion());
+        var eyeCenter = (left.Pose.Position.ToVector3D() + right.Pose.Position.ToVector3D()) / 2;
+        var tracking = new BodyTrackingFrame(
+            Input: gameModifier.HoldTracking(phase.VRInputData, Now),
+            RuntimeAdjustments: vrSystem.RuntimeAdjustments,
+            Yaw: TrackingYaw(gameCamera, hmdOrientation.ToQuaternion()),
+            EyeCenter: eyeCenter,
+            HmdOrientation: hmdOrientation.ToQuaternion(),
+            BodyOrigin: bodyOrigin.Update(BodyIK.HeadDisplacement(eyeCenter, hmdOrientation.ToQuaternion()), configuration.SeatedPlay, Now));
+        if (TrackingAllowed() && poseSync.WantsLocalPose() && gameModifier.CaptureSyncPose(tracking, configuration.SyncBodyLean, configuration.SeatedPlay) is { } pose)
+        {
+            poseSync.PublishLocalPose(pose);
+        }
         if (EnableMotionTracking())
         {
-            gameModifier.UpdateMotionControls(phase.VRInputData, vrSystem.RuntimeAdjustments, trackingYaw);
-        }
-        if (TrackingAllowed() && poseSync.WantsLocalPose())
-        {
-            var eyeCenter = (left.Pose.Position.ToVector3D() + right.Pose.Position.ToVector3D()) / 2;
-            var hmd = new Silk.NET.OpenXR.Posef(hmdOrientation, eyeCenter.ToVector3f());
-            if (gameModifier.CaptureSyncPose(phase.VRInputData, vrSystem.RuntimeAdjustments, trackingYaw, hmd, configuration.SyncBodyLean, configuration.SeatedPlay) is { } pose)
-            {
-                poseSync.PublishLocalPose(pose);
-            }
+            gameModifier.UpdateMotionControls(tracking, phase.CameraMode, gameCamera, phase.ViewScale);
         }
     }
 
     private float TrackingYaw(GameCamera gameCamera, Quaternion<float> hmdOrientation)
     {
-        var body = bodyYaw.Update(hmdOrientation, configuration.SeatedPlay, Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
+        var body = bodyYaw.Update(hmdOrientation, configuration.SeatedPlay, Now);
         if (!firstPersonManager.IsFirstPerson && gameModifier.ThirdPersonTrackingYaw(body) is float thirdPerson)
         {
             return thirdPerson;
@@ -197,10 +213,11 @@ public unsafe class VRSession(
         var views = vrSpace.LocateView(predictedTime);
         var localSpaceHeight = configuration.MatchFloorPosition ? vrSpace.GetLocalSpaceHeight(predictedTime) : null;
         var inputData = vrInputService.PollInput(predictedTime);
-        VRCameraMode cameraType = vrCamera.GetVRCameraType(localSpaceHeight, configuration.BodyTracking && inputData.HasBodyData());
+        var viewScale = ViewScale.Create(gameModifier.GetCharacterSize(), configuration.WorldFollowsCharacterSize);
+        VRCameraMode cameraType = vrCamera.GetVRCameraType(localSpaceHeight, configuration.BodyTracking && inputData.HasBodyData(), viewScale);
         vrUI.Update(views[0], ticks);
 
-        renderStrategy.PrepareCameraPhase(views, inputData, cameraType);
+        renderStrategy.PrepareCameraPhase(views, inputData, cameraType, viewScale);
 
         if (cameraType.ShouldLockCameraVerticalRotation)
         {
@@ -254,8 +271,9 @@ public unsafe class VRSession(
         }
         var eyeCenter = (phase.Views[Eye.Left.ToIndex()].Pose.Position.ToVector3D() + phase.Views[Eye.Right.ToIndex()].Pose.Position.ToVector3D()) / 2 / configuration.WorldScale;
         var cursorPosition = vrUI.ViewportToWorld(vrUI.ScreenToViewport(mouseX, mouseY));
-        var gameViewMatrix = phase.CameraMode.GetRotationMatrix(gameCamera) * Matrix4X4.CreateTranslation(phase.CameraMode.GetCameraPosition(gameCamera));
-        var ray = Ray.Through(eyeCenter, cursorPosition).Transform(gameViewMatrix);
+        var origin = phase.CameraMode.UseHeadMovement ? Vector3D<float>.Zero : eyeCenter;
+        var gameViewMatrix = Matrix4X4.CreateScale(phase.ViewScale.WorldSize) * phase.CameraMode.GetRotationMatrix(gameCamera) * Matrix4X4.CreateTranslation(phase.CameraMode.GetCameraPosition(gameCamera));
+        var ray = Ray.Through(eyeCenter - origin, cursorPosition - origin).Transform(gameViewMatrix);
         return new CSRay(ray.Origin.ToVector3(), ray.Direction.ToVector3());
     }
 
@@ -273,7 +291,7 @@ public unsafe class VRSession(
         {
             return null;
         }
-        return vrCamera.ComputeHeadWorldPosition(phase.Views[Eye.Left.ToIndex()], phase.Views[Eye.Right.ToIndex()], phase.CameraMode, gameCamera);
+        return vrCamera.ComputeHeadWorldPosition(phase.Views[Eye.Left.ToIndex()], phase.Views[Eye.Right.ToIndex()], phase.CameraMode, gameCamera, phase.ViewScale);
     }
 
     public bool ShouldDrawGameObject(bool shouldDraw, GameObject* gameObject, Vector3D<float> cameraPosition, Vector3D<float> lookAtPosition)
@@ -309,7 +327,8 @@ public unsafe class VRSession(
                 }
             }
         }
-        var radius = Math.Max(gameObject->GetRadius() + 1, 2);
+        var size = gameObject->DrawObject == null ? 1 : MathF.Max(1, gameObject->DrawObject->Scale.Y);
+        var radius = Math.Max(gameObject->GetRadius() + 1, 2) * size;
         var cameraDistance = (gameObject->Position.ToVector3D() - cameraPosition).Length;
         var targetDistance = (gameObject->Position.ToVector3D() - lookAtPosition).Length;
         return cameraDistance < radius || targetDistance < radius;

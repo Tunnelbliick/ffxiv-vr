@@ -29,32 +29,28 @@ public unsafe class HandTrackingSkeletonModifier(
         new HandJoint(HandJointEXT.IndexIntermediateExt,  HumanBones.IndexFingerLeftB, HumanBones.IndexFingerRightB),
         new HandJoint(HandJointEXT.ThumbDistalExt,  HumanBones.ThumbLeftB, HumanBones.ThumbRightB),
     };
-    public void Apply(hkaPose* pose, SkeletonStructure structure, Quaternion<float> skeletonRotation, Vector3D<float> head, HandPose handPose, RuntimeAdjustments runtimeAdjustments)
+    public void Apply(hkaPose* pose, SkeletonStructure structure, HandSpace space, HandPose handPose, RuntimeAdjustments runtimeAdjustments)
     {
-        skeletonModifier.ResetPoseTree(pose, structure, HumanBones.ArmLeft, b => !b.Contains(HumanBones.WeaponBoneSubstring));
-        skeletonModifier.ResetPoseTree(pose, structure, HumanBones.ArmRight, b => !b.Contains(HumanBones.WeaponBoneSubstring));
+        ApplyArm(pose, structure, space, true, handPose.LeftHand, runtimeAdjustments);
+        ApplyArm(pose, structure, space, false, handPose.RightHand, runtimeAdjustments);
+    }
 
-        if (handPose.LeftHand is HandJointLocationEXT[] leftHand)
+    private void ApplyArm(hkaPose* pose, SkeletonStructure structure, HandSpace space, bool left, HandJointLocationEXT[]? hand, RuntimeAdjustments runtimeAdjustments)
+    {
+        if (hand == null)
         {
-            skeletonModifier.UpdateArmIK(leftHand[(int)HandJointEXT.WristExt].Pose, pose, structure, head, HumanBones.ArmLeft, HumanBones.ForearmLeft, HumanBones.HandLeft, skeletonRotation);
-            skeletonModifier.RotateHand(leftHand[(int)HandJointEXT.PalmExt].Pose, HumanBones.HandLeft, HumanBones.WristLeft, structure, pose, skeletonRotation);
-
-            foreach (var joint in HandJoints)
-            {
-                UpdateHandBone(leftHand, joint.Joint, joint.LeftBone, pose, structure, runtimeAdjustments, skeletonRotation);
-            }
+            return;
         }
-        if (handPose.RightHand is HandJointLocationEXT[] rightHand)
+        skeletonModifier.ResetPoseTree(pose, structure, left ? HumanBones.ArmLeft : HumanBones.ArmRight, b => !b.Contains(HumanBones.WeaponBoneSubstring));
+        var wrist = hand[(int)HandJointEXT.WristExt].Pose.Position.ToVector3D();
+        var palm = hand[(int)HandJointEXT.PalmExt].Pose.Orientation.ToQuaternion();
+        skeletonModifier.UpdateArm(pose, structure, left, space.ToModel(wrist), palm, space.Rotation);
+        foreach (var joint in HandJoints)
         {
-            skeletonModifier.UpdateArmIK(rightHand[(int)HandJointEXT.WristExt].Pose, pose, structure, head, HumanBones.ArmRight, HumanBones.ForearmRight, HumanBones.HandRight, skeletonRotation);
-            skeletonModifier.RotateHand(rightHand[(int)HandJointEXT.PalmExt].Pose, HumanBones.HandRight, HumanBones.WristRight, structure, pose, skeletonRotation);
-
-            foreach (var joint in HandJoints)
-            {
-                UpdateHandBone(rightHand, joint.Joint, joint.RightBone, pose, structure, runtimeAdjustments, skeletonRotation);
-            }
+            UpdateHandBone(hand, joint.Joint, left ? joint.LeftBone : joint.RightBone, pose, structure, runtimeAdjustments, space.Rotation);
         }
     }
+
     private void UpdateHandBone(HandJointLocationEXT[] hand, HandJointEXT joint, string type, hkaPose* pose, SkeletonStructure skeletonStructure, RuntimeAdjustments runtimeAdjustments, Quaternion<float> skeletonRotation)
     {
         var jointRotation = hand[(int)joint].Pose.Orientation.ToQuaternion();

@@ -3,75 +3,73 @@ using System;
 
 namespace FfxivVR;
 
+public readonly record struct ArmRotations(Quaternion<float> Upper, Quaternion<float> Lower);
+
 public class InverseKinematics
 {
-    private float Epsilon = 1E-3f;
-    public Tuple<Quaternion<float>, Quaternion<float>> Calculate2Bone(
+    private const float Epsilon = 1E-3f;
+    private const float SoftReachStart = 0.97f;
+
+    public static float SoftReach(float distance, float length)
+    {
+        var start = length * SoftReachStart;
+        if (distance <= start)
+        {
+            return distance;
+        }
+        var range = length - start;
+        return start + range * (1 - MathF.Exp(-(distance - start) / range));
+    }
+
+    public ArmRotations Solve2Bone(
         Vector3D<float> a,
         Vector3D<float> b,
         Vector3D<float> c,
         Vector3D<float> target,
-        Vector3D<float> bendDirection)
+        Vector3D<float> pole)
     {
-        var lengthAB = (b - a).Length;
-        var lengthCB = (b - c).Length;
-        var lengthAT = float.Clamp((target - a).Length, Epsilon, lengthAB + lengthCB - Epsilon);
-
-        var angle1ACAB = AngleBetween(c - a, b - a);
-        var angle1BABC = AngleBetween(a - b, c - b);
-        var angle1ACAT = AngleBetween(c - a, target - a);
-
-        var angle2ACAB = CalculateTriangleAngle(lengthAB, lengthAT, lengthCB);
-        var angle2BABC = CalculateTriangleAngle(lengthAB, lengthCB, lengthAT);
-
-        Vector3D<float> axis0;
-        if (angle1ACAB < Epsilon || false)
+        var upperLength = (b - a).Length;
+        var lowerLength = (c - b).Length;
+        var toTarget = target - a;
+        if (upperLength < Epsilon || lowerLength < Epsilon || toTarget.Length < Epsilon || (c - a).Length < Epsilon)
         {
-            axis0 = PerpendicularAxis(c - a, bendDirection);
+            return new ArmRotations(Quaternion<float>.Identity, Quaternion<float>.Identity);
         }
-        else
+        var direction = Vector3D.Normalize(toTarget);
+        var length = upperLength + lowerLength;
+        var reach = Math.Clamp(SoftReach(toTarget.Length, length), MathF.Abs(upperLength - lowerLength) + Epsilon, length - Epsilon);
+        var along = (upperLength * upperLength + reach * reach - lowerLength * lowerLength) / (2 * reach);
+        var height = MathF.Sqrt(MathF.Max(0, upperLength * upperLength - along * along));
+        var bend = PerpendicularPart(pole, direction);
+        var upper = direction * along + bend * height;
+        var lower = direction * reach - upper;
+
+        var restDirection = Vector3D.Normalize(c - a);
+        var restBend = b - a - restDirection * Vector3D.Dot(b - a, restDirection);
+        var restHinge = Vector3D.Cross(restBend.Length < Epsilon ? PerpendicularPart(pole, restDirection) : Vector3D.Normalize(restBend), restDirection);
+        var hinge = Vector3D.Cross(bend, direction);
+        return new ArmRotations(
+            Align(b - a, restHinge, upper, hinge),
+            Align(c - b, restHinge, lower, hinge));
+    }
+
+    public static Vector3D<float> PerpendicularPart(Vector3D<float> vector, Vector3D<float> axis)
+    {
+        var part = vector - axis * Vector3D.Dot(vector, axis);
+        if (part.Length < Epsilon)
         {
-            axis0 = PerpendicularAxis(c - a, b - a);
+            var other = MathF.Abs(axis.Z) < 0.9f ? -Vector3D<float>.UnitZ : -Vector3D<float>.UnitY;
+            part = other - axis * Vector3D.Dot(other, axis);
         }
-        var axis1 = PerpendicularAxis(c - a, target - a);
-
-        var deltaRotation0 = angle2ACAB - angle1ACAB;
-        var deltaRotation1 = angle2BABC - angle1BABC;
-
-        var rotation0 = CreateFromAxisAngle(axis0, deltaRotation0);
-        var rotation1 = CreateFromAxisAngle(axis0, deltaRotation1);
-        var rotation2 = CreateFromAxisAngle(axis1, angle1ACAT);
-
-        return Tuple.Create(rotation2 * rotation0, rotation1);
+        return Vector3D.Normalize(part);
     }
 
-    private Quaternion<float> CreateFromAxisAngle(Vector3D<float> axis, float angle)
+    private static Quaternion<float> Align(Vector3D<float> from, Vector3D<float> fromHinge, Vector3D<float> to, Vector3D<float> toHinge)
     {
-        if (MathF.Abs(angle) < Epsilon || float.IsNaN(axis.X) || float.IsNaN(axis.Y) || float.IsNaN(axis.Z))
-        {
-            return Quaternion<float>.Identity;
-        }
-        return Quaternion<float>.CreateFromAxisAngle(axis, angle);
-    }
-
-    private float AngleBetween(Vector3D<float> a, Vector3D<float> b)
-    {
-        return ClampedAcos(Vector3D.Dot(Vector3D.Normalize(a), Vector3D.Normalize(b)));
-    }
-
-    private Vector3D<float> PerpendicularAxis(Vector3D<float> a, Vector3D<float> b)
-    {
-        return Vector3D.Normalize(Vector3D.Cross(a, b));
-    }
-
-    // Calculates the angle opposite c given sides a, b and c
-    private float CalculateTriangleAngle(float a, float b, float c)
-    {
-        return ClampedAcos((a * a + b * b - c * c) / (2 * a * b));
-    }
-
-    private float ClampedAcos(float value)
-    {
-        return MathF.Acos(float.Clamp(value, -1, 1));
+        var swing = MathFactory.RotateOnto(from, to);
+        var axis = Vector3D.Normalize(to);
+        var swungHinge = Vector3D.Transform(fromHinge, swing);
+        var angle = MathF.Atan2(Vector3D.Dot(Vector3D.Cross(swungHinge, toHinge), axis), Vector3D.Dot(swungHinge, toHinge));
+        return Quaternion<float>.Normalize(Quaternion<float>.CreateFromAxisAngle(axis, angle) * swing);
     }
 }

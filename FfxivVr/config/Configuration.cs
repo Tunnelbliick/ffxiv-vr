@@ -10,8 +10,10 @@ public class Configuration : IPluginConfiguration
     public int Version { get; set; } = 0;
 
     public float WorldScale = 1.0f;
+    public bool WorldFollowsCharacterSize = true;
     public float UIDistance = 1.0f;
     public float Gamma = 2.2f;
+    public bool BodyFollowsHeadset = true;
     public bool FollowCharacter = false;
     public bool LockToHead = true;
     public bool RecenterOnViewChange = true;

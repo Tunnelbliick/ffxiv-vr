@@ -8,11 +8,11 @@ pub struct VSViewProjectionMatrix {
 }
 
 impl VSViewProjectionMatrix {
-    pub fn is_view_projection_matrix(&self) -> bool {
+    pub fn is_view_projection_matrix(&self, near: f32) -> bool {
         approximately(self.matrix.m13, 0.0)
             && approximately(self.matrix.m23, 0.0)
             && approximately(self.matrix.m33, 0.0)
-            && approximately(self.matrix.m43, 0.1)
+            && approximately(self.matrix.m43, near)
     }
 }
 
@@ -20,7 +20,7 @@ pub fn modify_geometry_vs_view_projection_matrix(
     buffer: &mut VSViewProjectionMatrix,
     camera: &CameraState,
 ) -> bool {
-    if !buffer.is_view_projection_matrix() {
+    if !buffer.is_view_projection_matrix(camera.near_plane()) {
         return false;
     }
     let Some(inverse_projection) = camera.original_projection().invert() else {
@@ -38,6 +38,7 @@ pub fn modify_geometry_vs_view_projection_matrix(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera_state::DEFAULT_NEAR_PLANE;
 
     #[test]
     fn detects_decal_view_projection() {
@@ -45,7 +46,7 @@ mod tests {
             -0.719814, -0.0243803, 0.0, -0.135696, 0.04963, 0.488468, 0.0, -0.52843, -0.0852564,
             0.490192, 0.0, 0.838062, 225.565, -112.173, 0.1, -90.863,
         ]);
-        assert!(VSViewProjectionMatrix { matrix }.is_view_projection_matrix());
+        assert!(VSViewProjectionMatrix { matrix }.is_view_projection_matrix(DEFAULT_NEAR_PLANE));
     }
 
     #[test]
@@ -54,6 +55,6 @@ mod tests {
             1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 302.16962, -139.12538, 0.1,
             -90.811516,
         ]);
-        assert!(!VSViewProjectionMatrix { matrix }.is_view_projection_matrix());
+        assert!(!VSViewProjectionMatrix { matrix }.is_view_projection_matrix(DEFAULT_NEAR_PLANE));
     }
 }

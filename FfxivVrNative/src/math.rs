@@ -4,6 +4,10 @@ pub fn approximately(value: f32, target: f32) -> bool {
     (value - target).abs() < TOLERANCE
 }
 
+pub fn is_inverse_near_plane(value: f32, near: f32) -> bool {
+    approximately(value * near * 10.0, 10.0)
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Vec4 {

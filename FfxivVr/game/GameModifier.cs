@@ -1,5 +1,6 @@
 using Dalamud.Game.Gui.NamePlate;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Render;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
@@ -7,6 +8,7 @@ using FFXIVClientStructs.Havok.Animation.Rig;
 using Silk.NET.Maths;
 using Silk.NET.OpenXR;
 using System.Collections.Generic;
+using System.Diagnostics;
 
 namespace FfxivVR;
 
@@ -23,12 +25,65 @@ public unsafe class GameModifier(
     BodySolver bodySolver
 )
 {
-    private enum TrackingSource
+    private readonly TrackedHold<HandJointLocationEXT[]> leftHand = new();
+    private readonly TrackedHold<HandJointLocationEXT[]> rightHand = new();
+    private readonly TrackedHold<TrackedPalm> leftPalm = new();
+    private readonly TrackedHold<TrackedPalm> rightPalm = new();
+    private readonly PoseKeeper poseKeeper = new();
+    private readonly HeadAnchor headAnchor = new();
+
+    private const double SampleLifetime = 0.25;
+    private CharacterBase* sampledCharacter;
+    private Vector3D<float> sampledHead;
+    private double sampledAt = double.NegativeInfinity;
+
+    private static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+
+    private record TrackedPalm(Posef Pose);
+
+    public void SampleAnimatedPose()
     {
-        None,
-        Body,
-        Hands,
-        Controllers,
+        sampledCharacter = null;
+        var characterBase = gameState.GetCharacterBase();
+        if (characterBase == null || characterBase->Skeleton == null)
+        {
+            return;
+        }
+        var pose = SkeletonModifier.GetPose(characterBase->Skeleton);
+        if (pose == null || skeletonModifier.GetSkeletonStructure(characterBase->Skeleton) is not { } structure)
+        {
+            return;
+        }
+        poseKeeper.RestoreUnanimated(pose, structure);
+        if (skeletonModifier.GetHeadPosition(characterBase->Skeleton) is { } head)
+        {
+            sampledCharacter = characterBase;
+            sampledHead = head;
+            sampledAt = Now;
+        }
+    }
+
+    public TrackingInput HoldTracking(VRInputData input, double now)
+    {
+        var (handLeft, handLeftWeight) = leftHand.Update(input.HandPose.LeftHand, now);
+        var (handRight, handRightWeight) = rightHand.Update(input.HandPose.RightHand, now);
+        var (palmLeft, palmLeftWeight) = leftPalm.Update(input.PalmPose.LeftPalm is Posef l ? new TrackedPalm(l) : null, now);
+        var (palmRight, palmRightWeight) = rightPalm.Update(input.PalmPose.RightPalm is Posef r ? new TrackedPalm(r) : null, now);
+        var hands = new HandPose(handLeft, handRight, input.HandPose.IsFromController);
+        var palms = new PalmPose(palmLeft?.Pose, palmRight?.Pose);
+        if (configuration.BodyTracking && input.BodyJoints != null)
+        {
+            return new TrackingInput(TrackingSource.Body, input.HandPose, palms, input.BodyJoints, 1, 1);
+        }
+        if (configuration.HandTracking && hands.HasData())
+        {
+            return new TrackingInput(TrackingSource.Hands, hands, palms, null, handLeftWeight, handRightWeight);
+        }
+        if (configuration.ControllerTracking && palms.HasData())
+        {
+            return new TrackingInput(TrackingSource.Controllers, hands, palms, null, palmLeftWeight, palmRightWeight);
+        }
+        return new TrackingInput(TrackingSource.None, hands, palms, null, 0, 0);
     }
 
     public void HideHeadMesh()
@@ -77,9 +132,8 @@ public unsafe class GameModifier(
         {
             return null;
         }
-        var isDismounting = (character->Mount.Flags & 1) != 0;
         Matrix4X4<float> headTransforms;
-        if (character->Mount.MountObject != null && character->Mount.MountObject->DrawObject != null && !isDismounting)
+        if (IsRiding(character))
         {
             var mountPosition = character->Mount.MountObject->DrawObject->Position.ToVector3D();
             var mountTransform = skeletonModifier.GetMountTransform(character->Mount.MountObject) ?? Matrix4X4.CreateFromQuaternion(characterBase->DrawObject.Rotation.ToQuaternion());
@@ -92,9 +146,72 @@ public unsafe class GameModifier(
         }
         var actorModel = gameState.GetCharacterBaseExtended();
         var actorScale = Matrix4X4.CreateScale(actorModel->Height);
-        var skeleton = characterBase->Skeleton;
-        var headPosition = skeletonModifier.GetHeadPosition(skeleton);
         return actorScale * headTransforms;
+    }
+
+    private static bool IsRiding(Character* character)
+    {
+        var isDismounting = (character->Mount.Flags & 1) != 0;
+        return character->Mount.MountObject != null && character->Mount.MountObject->DrawObject != null && !isDismounting;
+    }
+
+    internal Vector3D<float>? GetHeadAnchor()
+    {
+        var characterBase = gameState.GetCharacterBase();
+        var character = gameState.getCharacterOrGpose();
+        if (characterBase == null || character == null || GetCharacterPositionTransform() is not { } transform || GetHeadOffset() is not { } head)
+        {
+            return null;
+        }
+        var size = gameState.GetCharacterBaseExtended()->Height * characterBase->Scale.Y;
+        if (!(size > 0))
+        {
+            return null;
+        }
+        var riding = IsRiding(character);
+        var reference = characterBase->Position.ToVector3D();
+        var turn = Quaternion<float>.Identity;
+        if (riding)
+        {
+            var mount = character->Mount.MountObject->DrawObject;
+            reference = mount->Position.ToVector3D();
+            turn = MathFactory.YRotation(BodyYaw.FacingYaw(Vector3D.Transform(Vector3D<float>.UnitZ, mount->Rotation.ToQuaternion())));
+        }
+        var offset = Vector3D.Transform(Vector3D.Transform(head, transform) - reference, turn.Inverse()) / size;
+        return reference + Vector3D.Transform(headAnchor.Update(offset, riding, Now), turn) * size;
+    }
+
+    internal float GetCharacterSize()
+    {
+        var characterBase = gameState.GetCharacterBase();
+        if (characterBase == null || gameState.IsOccupiedInCutSceneEvent() || characterBase->GetModelType() != CharacterBase.ModelType.Human)
+        {
+            return 1;
+        }
+        return gameState.GetCharacterBaseExtended()->Height * characterBase->Scale.Y;
+    }
+
+    internal Vector3D<float> GetFixedHeadPosition()
+    {
+        var position = gameState.GetFixedHeadPosition();
+        var character = gameState.getCharacterOrGpose();
+        var characterBase = gameState.GetCharacterBase();
+        if (character == null || characterBase == null || characterBase->GetModelType() != CharacterBase.ModelType.Human)
+        {
+            return position;
+        }
+        if (character->Mount.MountObject == null)
+        {
+            position.Y += character->GameObject.DrawOffset.Y;
+        }
+        if (skeletonModifier.GetSkeletonStructure(characterBase->Skeleton) is not { } structure || structure.GetBone(HumanBones.Face) is not Bone face)
+        {
+            return position;
+        }
+        var restHeadHeight = structure.GetReferenceModelPosition(face).Y * gameState.GetCharacterBaseExtended()->Height;
+        var cameraOffset = character->GameObject.CameraOffset.Y;
+        position.Y += HeadHeight.ScaleCameraOffset(cameraOffset, restHeadHeight, characterBase->Scale.Y) - cameraOffset;
+        return position;
     }
 
     internal Vector3D<float>? GetHeadOffset()
@@ -104,17 +221,79 @@ public unsafe class GameModifier(
         {
             return null;
         }
-        var skeleton = characterBase->Skeleton;
-        return skeletonModifier.GetHeadPosition(skeleton);
+        if (characterBase == sampledCharacter && Now - sampledAt < SampleLifetime)
+        {
+            return sampledHead;
+        }
+        return skeletonModifier.GetHeadPosition(characterBase->Skeleton);
     }
 
-    internal void UpdateMotionControls(VRInputData vrInputData, RuntimeAdjustments runtimeAdjustments, float cameraYRotation)
+    internal void UpdateMotionControls(BodyTrackingFrame tracking, VRCameraMode cameraMode, GameCamera gameCamera, ViewScale viewScale)
     {
-        if (!TryGetTrackedSkeleton(cameraYRotation, out _, out var pose, out var structure, out var skeletonRotation, out var head))
+        if (!TryGetTrackedSkeleton(tracking.Yaw, out var skeleton, out var pose, out var structure, out var skeletonRotation, out var head))
         {
             return;
         }
-        ApplyTracking(GetTrackingSource(vrInputData), vrInputData, runtimeAdjustments, pose, structure!, skeletonRotation, head);
+        var input = tracking.Input;
+        var firstPerson = firstPersonManager.IsFirstPerson;
+        var space = firstPerson && ViewSpace(tracking, cameraMode, gameCamera, viewScale, skeletonRotation) is { } view ? view : BodySpace(tracking, skeletonRotation, head);
+        var solveBody = configuration.BodyFollowsHeadset && input.Source != TrackingSource.Body && !gameState.IsGPosing() && !gameState.IsInCutscene()
+            && (!firstPerson || cameraMode is HeadsetFirstPersonCamera);
+        poseKeeper.Keep(pose, structure!, [.. bodySolver.GetTouchedBones(structure!), .. bodySolver.GetCrouchBones(structure!)]);
+        if (solveBody)
+        {
+            var headRotation = SyncSkeletonModifier.ComputeHeadRotation(skeleton->Transform.Rotation.ToQuaternion(), tracking.Yaw, tracking.HmdOrientation);
+            if (firstPerson)
+            {
+                var target = space.ToModel(tracking.EyeCenter) - Vector3D.Transform(BodyIK.EyeOffset, skeletonRotation * tracking.HmdOrientation);
+                if (!Conditions.Instance()->Mounted && !Conditions.Instance()->RidingPillion && !Conditions.Instance()->InThatPosition)
+                {
+                    bodySolver.Crouch(pose, structure!, headRotation, target);
+                }
+                if (bodySolver.RestFacePosition(pose, structure!, headRotation) is { } face)
+                {
+                    SolveBody(pose, structure!, BodyIK.ClampLean(target - face, seated: false), headRotation, input, space);
+                }
+            }
+            else
+            {
+                SolveBody(pose, structure!, BodyLean(tracking, skeletonRotation, configuration.SeatedPlay), headRotation, input, space);
+                syncSkeletonModifier.ApplyHead(pose, structure!, headRotation, true, 1);
+            }
+        }
+        ApplyTracking(input, tracking.RuntimeAdjustments, pose, structure!, space);
+        poseKeeper.MarkWritten();
+    }
+
+    private HandSpace? ViewSpace(BodyTrackingFrame tracking, VRCameraMode cameraMode, GameCamera gameCamera, ViewScale viewScale, Quaternion<float> skeletonRotation)
+    {
+        if (GetCharacterPositionTransform() is not { } transform || !Matrix4X4.Invert(transform, out var toModel))
+        {
+            return null;
+        }
+        return new HandSpace(
+            Origin: Vector3D.Transform(cameraMode.GetCameraPosition(gameCamera), toModel),
+            Reference: cameraMode.UseHeadMovement ? Vector3D<float>.Zero : tracking.EyeCenter,
+            Scale: viewScale.WorldSize / (configuration.WorldScale * viewScale.CharacterSize),
+            Rotation: skeletonRotation);
+    }
+
+    private static HandSpace BodySpace(BodyTrackingFrame tracking, Quaternion<float> skeletonRotation, Vector3D<float> head)
+    {
+        return new HandSpace(head, tracking.BodyOrigin - BodyIK.EyeOffset, 1, skeletonRotation);
+    }
+
+    private static Vector3D<float> BodyLean(BodyTrackingFrame tracking, Quaternion<float> skeletonRotation, bool seated)
+    {
+        var displacement = BodyIK.HeadDisplacement(tracking.EyeCenter, tracking.HmdOrientation) - tracking.BodyOrigin;
+        return BodyIK.ClampLean(Vector3D.Transform(displacement, skeletonRotation), seated);
+    }
+
+    private void SolveBody(hkaPose* pose, SkeletonStructure structure, Vector3D<float> displacement, Quaternion<float> headRotation, TrackingInput input, HandSpace space)
+    {
+        var (leftWrist, rightWrist) = GetWrists(input);
+        Vector3D<float>? ToModel(Posef? wrist) => wrist is Posef w ? space.ToModel(w.Position.ToVector3D()) : null;
+        bodySolver.Solve(pose, structure, displacement, headRotation, ToModel(leftWrist), ToModel(rightWrist), input.LeftWeight, input.RightWeight);
     }
 
     internal float? ThirdPersonTrackingYaw(float bodyYaw)
@@ -127,33 +306,30 @@ public unsafe class GameModifier(
         return BodyYaw.ThirdPersonTrackingYaw(characterBase->Skeleton->Transform.Rotation.ToQuaternion(), bodyYaw);
     }
 
-    internal SyncedPose? CaptureSyncPose(VRInputData vrInputData, RuntimeAdjustments runtimeAdjustments, float cameraYRotation, Posef hmd, bool lean, bool seated)
+    internal SyncedPose? CaptureSyncPose(BodyTrackingFrame tracking, bool lean, bool seated)
     {
-        if (!TryGetTrackedSkeleton(cameraYRotation, out var skeleton, out var pose, out var structure, out var skeletonRotation, out var head))
+        if (!TryGetTrackedSkeleton(tracking.Yaw, out var skeleton, out var pose, out var structure, out var skeletonRotation, out var head))
         {
             return null;
         }
-        var source = GetTrackingSource(vrInputData);
-        var regions = source switch
+        var input = tracking.Input;
+        var regions = input.Source switch
         {
             TrackingSource.Body => SyncRegions.UpperBody,
             TrackingSource.Hands or TrackingSource.Controllers => SyncRegions.Arms,
             _ => SyncRegions.None,
         };
-        var hmdOrientation = hmd.Orientation.ToQuaternion();
-        var headRotation = SyncSkeletonModifier.ComputeHeadRotation(skeleton->Transform.Rotation.ToQuaternion(), cameraYRotation, hmdOrientation);
-        if (!lean || source == TrackingSource.Body)
-        {
-            return syncSkeletonModifier.Capture(skeleton, regions, headRotation);
-        }
+        var headRotation = SyncSkeletonModifier.ComputeHeadRotation(skeleton->Transform.Rotation.ToQuaternion(), tracking.Yaw, tracking.HmdOrientation);
+        var space = BodySpace(tracking, skeletonRotation, head);
         var bones = bodySolver.GetTouchedBones(structure!);
         var saved = BodySolver.SaveLocalTransforms(pose, bones);
-        var displacement = BodyIK.ClampLean(Vector3D.Transform(BodyIK.HeadDisplacement(hmd.Position.ToVector3D(), hmdOrientation), skeletonRotation), seated);
-        var (leftWrist, rightWrist) = GetWrists(source, vrInputData);
-        Vector3D<float>? ToModel(Posef? wrist) => wrist is Posef w ? Vector3D.Transform(w.Position.ToVector3D(), skeletonRotation) + head : null;
-        bodySolver.Solve(pose, structure!, displacement, headRotation, ToModel(leftWrist), ToModel(rightWrist));
-        ApplyTracking(source, vrInputData, runtimeAdjustments, pose, structure!, skeletonRotation, head);
-        var synced = syncSkeletonModifier.Capture(skeleton, regions | SyncRegions.Spine, headRotation);
+        if (lean && input.Source != TrackingSource.Body)
+        {
+            regions |= SyncRegions.Spine;
+            SolveBody(pose, structure!, BodyLean(tracking, skeletonRotation, seated), headRotation, input, space);
+        }
+        ApplyTracking(input, tracking.RuntimeAdjustments, pose, structure!, space);
+        var synced = syncSkeletonModifier.Capture(skeleton, regions, headRotation);
         BodySolver.RestoreLocalTransforms(pose, bones, saved);
         return synced;
     }
@@ -185,8 +361,8 @@ public unsafe class GameModifier(
         {
             return false;
         }
-        skeletonRotation = MathFactory.YRotation(cameraYRotation) / skeleton->Transform.Rotation.ToQuaternion();
-        if (skeletonModifier.GetHeadPosition(skeleton) is not { } headPosition)
+        skeletonRotation = SyncSkeletonModifier.ToModelRotation(skeleton->Transform.Rotation.ToQuaternion(), cameraYRotation);
+        if (GetHeadOffset() is not { } headPosition)
         {
             return false;
         }
@@ -194,49 +370,49 @@ public unsafe class GameModifier(
         return true;
     }
 
-    private TrackingSource GetTrackingSource(VRInputData vrInputData)
+    private void ApplyTracking(TrackingInput input, RuntimeAdjustments runtimeAdjustments, hkaPose* pose, SkeletonStructure structure, HandSpace space)
     {
-        if (configuration.BodyTracking && vrInputData.BodyJoints != null)
+        if (input.Source == TrackingSource.None)
         {
-            return TrackingSource.Body;
+            return;
         }
-        if (configuration.HandTracking && vrInputData.HandPose.HasData())
+        if (input.Source == TrackingSource.Body)
         {
-            return TrackingSource.Hands;
+            bodySkeletonModifier.Apply(pose, structure, space.Rotation, input.BodyJoints!, input.HandPose);
+            return;
         }
-        if (configuration.ControllerTracking && vrInputData.PalmPose.HasData())
+        var leftBones = BodySolver.GetArmBones(structure, true);
+        var rightBones = BodySolver.GetArmBones(structure, false);
+        var leftAnimated = BodySolver.SaveLocalTransforms(pose, leftBones);
+        var rightAnimated = BodySolver.SaveLocalTransforms(pose, rightBones);
+        if (input.Source == TrackingSource.Hands)
         {
-            return TrackingSource.Controllers;
+            handTrackingSkeletonModifier.Apply(pose, structure, space, input.HandPose, runtimeAdjustments);
         }
-        return TrackingSource.None;
+        else
+        {
+            controllerTrackingSkeletonModifier.Apply(pose, structure, space, input.PalmPose);
+        }
+        if (input.LeftWeight < 1)
+        {
+            BodySolver.BlendLocalTransforms(pose, leftBones, leftAnimated, input.LeftWeight);
+        }
+        if (input.RightWeight < 1)
+        {
+            BodySolver.BlendLocalTransforms(pose, rightBones, rightAnimated, input.RightWeight);
+        }
     }
 
-    private void ApplyTracking(TrackingSource source, VRInputData vrInputData, RuntimeAdjustments runtimeAdjustments, hkaPose* pose, SkeletonStructure structure, Quaternion<float> skeletonRotation, Vector3D<float> head)
+    private static (Posef? left, Posef? right) GetWrists(TrackingInput input)
     {
-        switch (source)
-        {
-            case TrackingSource.Body:
-                bodySkeletonModifier.Apply(pose, structure, skeletonRotation, vrInputData.BodyJoints!, vrInputData.HandPose);
-                break;
-            case TrackingSource.Hands:
-                handTrackingSkeletonModifier.Apply(pose, structure, skeletonRotation, head, vrInputData.HandPose, runtimeAdjustments);
-                break;
-            case TrackingSource.Controllers:
-                controllerTrackingSkeletonModifier.Apply(pose, structure, skeletonRotation, head, vrInputData.PalmPose);
-                break;
-        }
-    }
-
-    private static (Posef? left, Posef? right) GetWrists(TrackingSource source, VRInputData vrInputData)
-    {
-        switch (source)
+        switch (input.Source)
         {
             case TrackingSource.Hands:
                 return (
-                    vrInputData.HandPose.LeftHand is { } left ? left[(int)HandJointEXT.WristExt].Pose : null,
-                    vrInputData.HandPose.RightHand is { } right ? right[(int)HandJointEXT.WristExt].Pose : null);
+                    input.HandPose.LeftHand is { } left ? left[(int)HandJointEXT.WristExt].Pose : null,
+                    input.HandPose.RightHand is { } right ? right[(int)HandJointEXT.WristExt].Pose : null);
             case TrackingSource.Controllers:
-                return ControllerTrackingSkeletonModifier.GetWrists(vrInputData.PalmPose);
+                return ControllerTrackingSkeletonModifier.GetWrists(input.PalmPose);
             default:
                 return (null, null);
         }

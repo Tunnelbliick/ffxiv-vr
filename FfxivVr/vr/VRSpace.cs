@@ -11,6 +11,8 @@ public unsafe class VRSpace(
     FramePrediction framePrediction)
 {
 
+    public int RecenterCount { get; private set; }
+
     public Space LocalSpace = new Space();
     public Space ViewSpace = new Space();
     private Space? StageReferenceSpace = null;
@@ -60,6 +62,7 @@ public unsafe class VRSpace(
     internal void ResetCamera()
     {
         logger.Info("Resetting camera");
+        RecenterCount++;
         var oldSpace = LocalSpace;
         currentSpaceTransform = Matrix4X4<float>.Identity;
         Posef pose = GetCurrentPose();
@@ -104,6 +107,7 @@ public unsafe class VRSpace(
         newRotation = Quaternion<float>.Normalize(newRotation);
         var rotationMatrix = Matrix4X4.CreateFromQuaternion(newRotation);
 
+        RecenterCount++;
         currentSpaceTransform = rotationMatrix * positionMatrix * currentSpaceTransform;
 
         LocalSpace = new Space();

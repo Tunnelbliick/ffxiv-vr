@@ -1,5 +1,5 @@
 use crate::camera_state::CameraState;
-use crate::math::{Mat4, approximately};
+use crate::math::{Mat4, approximately, is_inverse_near_plane};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -8,16 +8,16 @@ pub struct ClipToWorldMatrix {
 }
 
 impl ClipToWorldMatrix {
-    pub fn is_clip_to_world_matrix(&self) -> bool {
+    pub fn is_clip_to_world_matrix(&self, near: f32) -> bool {
         approximately(self.matrix.m41, 0.0)
             && approximately(self.matrix.m42, 0.0)
-            && approximately(self.matrix.m43, 10.0)
+            && is_inverse_near_plane(self.matrix.m43, near)
             && approximately(self.matrix.m44, 0.0)
     }
 }
 
 pub fn modify_clip_to_world_matrix(buffer: &mut ClipToWorldMatrix, camera: &CameraState) -> bool {
-    if !buffer.is_clip_to_world_matrix() {
+    if !buffer.is_clip_to_world_matrix(camera.near_plane()) {
         return false;
     }
     let Some(inverse_correction) = camera
@@ -33,6 +33,7 @@ pub fn modify_clip_to_world_matrix(buffer: &mut ClipToWorldMatrix, camera: &Came
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera_state::DEFAULT_NEAR_PLANE;
     use crate::modifiers::camera_parameters::{CameraParameters, modify_camera_parameters};
     use crate::modifiers::ps_view_projection_inverse_matrix::PSViewProjectionInverseMatrix;
     use crate::modifiers::vs_view_projection_matrix::VSViewProjectionMatrix;
@@ -93,10 +94,13 @@ mod tests {
     #[test]
     fn detects_fog_clip_to_world_only() {
         let matrix = fog_clip_to_world();
-        assert!(ClipToWorldMatrix { matrix }.is_clip_to_world_matrix());
-        assert!(!PSViewProjectionInverseMatrix { matrix }.is_inverse_view_projection_matrix());
-        assert!(!VSViewProjectionMatrix { matrix }.is_view_projection_matrix());
-        assert!(!WorldViewProjMatrix { matrix }.is_view_projection_matrix());
+        assert!(ClipToWorldMatrix { matrix }.is_clip_to_world_matrix(DEFAULT_NEAR_PLANE));
+        assert!(
+            !PSViewProjectionInverseMatrix { matrix }
+                .is_inverse_view_projection_matrix(DEFAULT_NEAR_PLANE)
+        );
+        assert!(!VSViewProjectionMatrix { matrix }.is_view_projection_matrix(DEFAULT_NEAR_PLANE));
+        assert!(!WorldViewProjMatrix { matrix }.is_view_projection_matrix(DEFAULT_NEAR_PLANE));
     }
 
     #[test]

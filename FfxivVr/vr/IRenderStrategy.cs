@@ -11,7 +11,7 @@ public unsafe interface IRenderStrategy
 
     void Initialize(Vector2D<uint> size);
     void UpdateCamera(Camera* camera);
-    void PrepareCameraPhase(View[] view, VRInputData inputData, VRCameraMode cameraType);
+    void PrepareCameraPhase(View[] view, VRInputData inputData, VRCameraMode cameraType, ViewScale viewScale);
     void OnStartUI();
     void OnStartUIRender(Eye? eye);
     bool ShouldSecondRender();

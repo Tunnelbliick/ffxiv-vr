@@ -133,7 +133,7 @@ public unsafe class Renderer(
         );
         context->RSSetScissorRects(1, &scissor);
 
-        var vrViewProjectionMatrix = vrCamera.ComputeVRViewProjectionMatrix(view);
+        var vrViewProjectionMatrix = vrCamera.ComputeVRViewProjectionMatrix(view, vrView.ViewScale);
 
         shaders.SetShaders(context);
         resources.DisableDepthStencil(context);

@@ -32,7 +32,7 @@ public unsafe class AltEyeRenderStrategy(
         {
             logger.Trace($"Set {eye} camera matrix");
             var view = CurrentView(phase, phase.CameraMode.UseHeadMovement);
-            vrCamera.UpdateCamera(camera, phase.GetGameCamera(vrCamera.CreateGameCamera), phase.CameraMode, view);
+            vrCamera.UpdateCamera(camera, phase.GetGameCamera(vrCamera.CreateGameCamera), phase.CameraMode, view, phase.ViewScale);
         }
     }
 
@@ -51,11 +51,11 @@ public unsafe class AltEyeRenderStrategy(
         }
     }
 
-    public void PrepareCameraPhase(View[] views, VRInputData inputData, VRCameraMode cameraType)
+    public void PrepareCameraPhase(View[] views, VRInputData inputData, VRCameraMode cameraType, ViewScale viewScale)
     {
         eye = Eye.Left;
         waitFrameTask = waitFrameService.WaitFrameTask();
-        VRSessionData = new VRSessionData(views, inputData, cameraType);
+        VRSessionData = new VRSessionData(views, inputData, cameraType, viewScale);
     }
 
     public void OnStartUI()
@@ -134,7 +134,7 @@ public unsafe class AltEyeRenderStrategy(
                         logger.Trace("Switching camera phase to right eye");
                         phase.ResetGameCamera();
                         eye = Eye.Right;
-                        renderPhase = new LeftRenderPhase(phase.Views, waitFrameTask!, phase.VRInputData);
+                        renderPhase = new LeftRenderPhase(phase.Views, waitFrameTask!, phase.VRInputData, phase.ViewScale);
                         break;
                     }
                 case Eye.Right:

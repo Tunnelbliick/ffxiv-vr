@@ -1,5 +1,5 @@
 use crate::camera_state::CameraState;
-use crate::math::{Mat4, approximately};
+use crate::math::{Mat4, approximately, is_inverse_near_plane};
 
 pub const FOOTPRINT_INSTANCE_CAPACITY: usize = 200;
 
@@ -13,16 +13,16 @@ pub struct FootprintInstance {
 }
 
 impl FootprintInstance {
-    pub fn is_footprint(&self) -> bool {
+    pub fn is_footprint(&self, near: f32) -> bool {
         let wvp = &self.world_view_projection;
         let inverse = &self.clip_to_decal;
         approximately(wvp.m31, 0.0)
             && approximately(wvp.m32, 0.0)
             && approximately(wvp.m33, 0.0)
-            && approximately(wvp.m34, 0.1)
+            && approximately(wvp.m34, near)
             && approximately(inverse.m41, 0.0)
             && approximately(inverse.m42, 0.0)
-            && approximately(inverse.m43, 10.0)
+            && is_inverse_near_plane(inverse.m43, near)
             && approximately(inverse.m44, 0.0)
     }
 }
@@ -40,8 +40,9 @@ pub fn modify_footprint_instances(buffer: &mut FootprintInstances, camera: &Came
     let Some(inverse_correction) = correction.invert() else {
         return false;
     };
+    let near = camera.near_plane();
     let mut modified = false;
-    for instance in buffer.instances.iter_mut().filter(|i| i.is_footprint()) {
+    for instance in buffer.instances.iter_mut().filter(|i| i.is_footprint(near)) {
         instance.world_view_projection = correction.mul(&instance.world_view_projection);
         instance.clip_to_decal = instance.clip_to_decal.mul(&inverse_correction);
         modified = true;
@@ -52,6 +53,7 @@ pub fn modify_footprint_instances(buffer: &mut FootprintInstances, camera: &Came
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera_state::DEFAULT_NEAR_PLANE;
     use crate::modifiers::camera_parameters::{CameraParameters, modify_camera_parameters};
 
     fn projection() -> Mat4 {
@@ -140,8 +142,8 @@ mod tests {
 
     #[test]
     fn detects_footprint() {
-        assert!(footprint().is_footprint());
-        assert!(!unused().is_footprint());
+        assert!(footprint().is_footprint(DEFAULT_NEAR_PLANE));
+        assert!(!unused().is_footprint(DEFAULT_NEAR_PLANE));
     }
 
     #[test]

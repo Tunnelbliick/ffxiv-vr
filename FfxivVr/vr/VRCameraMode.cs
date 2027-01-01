@@ -4,7 +4,7 @@ using System;
 namespace FfxivVR;
 
 // Need to be careful here as the game camera values change slightly between the left and right frame rendering
-public class GameCamera(Vector3D<float> position, Vector3D<float> lookAt, Vector3D<float>? headPosition, Vector3D<float> fixedHeadPosition, float? yRotation)
+public class GameCamera(Vector3D<float> position, Vector3D<float> lookAt, Vector3D<float>? headPosition, Vector3D<float> fixedHeadPosition, float? yRotation, Vector3D<float>? headAnchor = null)
 {
     public readonly Vector3D<float> GameCameraForwardVector = lookAt - position;
 
@@ -12,6 +12,7 @@ public class GameCamera(Vector3D<float> position, Vector3D<float> lookAt, Vector
     public Vector3D<float> LookAt { get; } = lookAt;
     public Vector3D<float>? HeadPosition { get; } = headPosition;
     public Vector3D<float> FixedHeadPosition { get; } = fixedHeadPosition;
+    public Vector3D<float>? HeadAnchor { get; } = headAnchor;
 
     public float? YRotation = yRotation;
 
@@ -63,7 +64,7 @@ class LevelOrbitCamera() : VRCameraMode
 }
 
 
-class FirstPersonCamera : VRCameraMode
+public class FirstPersonCamera : VRCameraMode
 {
     private readonly float heightOffset;
 
@@ -100,6 +101,23 @@ class FollowingFirstPersonCamera : VRCameraMode
 
     public override Vector3D<float> ShakeOffsetAxes { get; } = Vector3D<float>.One;
 }
+
+public class HeadsetFirstPersonCamera(float heightOffset, float characterSize) : VRCameraMode
+{
+    public override Vector3D<float> GetCameraPosition(GameCamera gameCamera)
+    {
+        var position = gameCamera.FixedHeadPosition;
+        if (gameCamera.HeadAnchor is { } anchor)
+        {
+            position = anchor + Vector3D.Transform(BodyIK.EyeOffset * characterSize, MathFactory.YRotation(gameCamera.GetYRotation()));
+        }
+        position.Y += heightOffset;
+        return position;
+    }
+
+    public override Vector3D<float> ShakeOffsetAxes { get; } = Vector3D<float>.One;
+}
+
 class BodyTrackingCamera : FollowingFirstPersonCamera
 {
     public BodyTrackingCamera(float heightOffset) : base(heightOffset) { }

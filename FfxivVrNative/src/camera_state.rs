@@ -1,6 +1,7 @@
 use crate::math::{Mat4, Vec4};
 
 const UP: Vec4 = Vec4::new(0.0, 1.0, 0.0, 0.0);
+pub const DEFAULT_NEAR_PLANE: f32 = 0.1;
 
 #[derive(Clone, Copy)]
 struct EyeRemap {
@@ -64,6 +65,14 @@ impl CameraState {
 
     pub fn has_active_eye(&self) -> bool {
         self.active_eye.is_some()
+    }
+
+    pub fn near_plane(&self) -> f32 {
+        self.active_remap()
+            .and_then(|remap| remap.projection_override)
+            .map(|projection| projection.m34)
+            .filter(|near| *near > 0.0)
+            .unwrap_or(DEFAULT_NEAR_PLANE)
     }
 
     pub fn eye_projection(&self) -> Option<Mat4> {
@@ -152,6 +161,19 @@ mod tests {
         let mut camera = CameraState::new();
         assert!(!camera.set_active_eye(Some(2)));
         assert!(!camera.has_active_eye());
+    }
+
+    #[test]
+    fn near_plane_follows_the_active_eye_projection() {
+        let mut camera = CameraState::new();
+        assert_eq!(camera.near_plane(), DEFAULT_NEAR_PLANE);
+        let projection = Mat4::from_row_major(&[
+            1.2, 0.0, 0.0, 0.0, 0.0, 2.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0125, 0.0, 0.0, -1.0, 0.0,
+        ]);
+        camera.update_camera(0, Mat4::IDENTITY, Some(projection));
+        assert_eq!(camera.near_plane(), DEFAULT_NEAR_PLANE);
+        camera.set_active_eye(Some(0));
+        assert_eq!(camera.near_plane(), 0.0125);
     }
 
     #[test]

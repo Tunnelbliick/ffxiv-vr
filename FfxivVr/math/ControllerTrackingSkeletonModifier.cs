@@ -8,22 +8,21 @@ public unsafe class ControllerTrackingSkeletonModifier(
     SkeletonModifier skeletonModifier
 )
 {
-    internal void Apply(hkaPose* pose, SkeletonStructure structure, Quaternion<float> skeletonRotation, Vector3D<float> head, PalmPose palmPose)
+    internal void Apply(hkaPose* pose, SkeletonStructure structure, HandSpace space, PalmPose palmPose)
     {
-        skeletonModifier.ResetPoseTree(pose, structure, HumanBones.ArmLeft, b => !b.Contains(HumanBones.WeaponBoneSubstring));
-        skeletonModifier.ResetPoseTree(pose, structure, HumanBones.ArmRight, b => !b.Contains(HumanBones.WeaponBoneSubstring));
         var (leftWrist, rightWrist) = GetWrists(palmPose);
-        if (leftWrist is Posef left)
-        {
-            skeletonModifier.UpdateArmIK(left, pose, structure, head, HumanBones.ArmLeft, HumanBones.ForearmLeft, HumanBones.HandLeft, skeletonRotation);
-            skeletonModifier.RotateHand(left, HumanBones.HandLeft, HumanBones.WristLeft, structure, pose, skeletonRotation);
-        }
+        ApplyArm(pose, structure, space, true, leftWrist);
+        ApplyArm(pose, structure, space, false, rightWrist);
+    }
 
-        if (rightWrist is Posef right)
+    private void ApplyArm(hkaPose* pose, SkeletonStructure structure, HandSpace space, bool left, Posef? wrist)
+    {
+        if (wrist is not Posef w)
         {
-            skeletonModifier.UpdateArmIK(right, pose, structure, head, HumanBones.ArmRight, HumanBones.ForearmRight, HumanBones.HandRight, skeletonRotation);
-            skeletonModifier.RotateHand(right, HumanBones.HandRight, HumanBones.WristRight, structure, pose, skeletonRotation);
+            return;
         }
+        skeletonModifier.ResetPoseTree(pose, structure, left ? HumanBones.ArmLeft : HumanBones.ArmRight, b => !b.Contains(HumanBones.WeaponBoneSubstring));
+        skeletonModifier.UpdateArm(pose, structure, left, space.ToModel(w.Position.ToVector3D()), w.Orientation.ToQuaternion(), space.Rotation);
     }
 
     internal static (Posef? left, Posef? right) GetWrists(PalmPose palmPose)

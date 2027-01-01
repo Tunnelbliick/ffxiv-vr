@@ -52,7 +52,7 @@ public class ConfigWindow : Window
     {
         ImGui.TextWrapped("Lets other players with this plugin see your VR head, hand and finger movements, and lets you see theirs. Nothing is sent unless one of the boxes below is ticked.");
         Checkbox("Share my VR pose", ref config.SyncSharePose, "While VR is running, in first or third person, sends your head, arm and finger rotations to the sync server, tagged with a hashed character id and a hashed zone id.");
-        Checkbox("Share body lean", ref config.SyncBodyLean, "Bends your shared spine and shoulders to follow where your head is and how far you reach, so others see you lean, bow and reach instead of only turning your head. Your own view and body are unchanged.");
+        Checkbox("Share body lean", ref config.SyncBodyLean, "Bends your shared spine and shoulders to follow where your head is and how far you reach, so others see you lean, bow and reach instead of only turning your head.");
         Checkbox("Show other players' VR poses", ref config.SyncShowOthers, "Works without VR. Applies poses shared by nearby players to their characters.");
         ImGui.Text("Server");
         var server = config.SyncServer;
@@ -122,8 +122,11 @@ public class ConfigWindow : Window
         Checkbox("Use Standard Movement", ref config.EnableStandardMovementInFirstPerson);
         Slider("Height offset", ref config.FirstPersonHeightOffset, defaultValue: 0, min: -1, max: 1);
         Checkbox("Head Relative Movement", ref config.EnableHeadRelativeMovement, "Movement is relative to your head facing direction.");
+        Checkbox("Body follows your headset", ref config.BodyFollowsHeadset, "Your view stays on your real head and your character's body moves to meet it: it leans, twists and crouches with you, and animations no longer shake the view. In third person your character leans and looks around the way other plugin users see it. Replaces the two camera options below. Full body tracking still locks the camera to the head.");
+        ImGui.BeginDisabled(config.BodyFollowsHeadset);
         Checkbox("Camera follows Head", ref config.FollowCharacter, "Centers the camera on your characters head.");
         Checkbox("Camera is locked to Head", ref config.LockToHead, "Locks the camera to your characters head.");
+        ImGui.EndDisabled();
         Checkbox("Hide Body", ref config.HideBodyInFirstPerson, "Hides your character's body.");
         Checkbox("Prevent camera from changing flying height", ref config.DisableCameraDirectionFlying);
         Checkbox("Disable motion tracking in combat", ref config.DisableMotionTrackingInCombat, "Disables all motion tracking when in combat.");
@@ -151,6 +154,7 @@ public class ConfigWindow : Window
         Checkbox("Disable cutscene black bars", ref config.DisableCutsceneLetterbox);
         ComboDropdown("Switch View Mode when Entering Combat", ["Disabled", "First Person", "Third Person"], ref config.AutoCombatViewMode);
         Slider("World Scale", ref config.WorldScale);
+        Checkbox("World scale follows your size", ref config.WorldFollowsCharacterSize, "When a plugin such as SizeWish or Customize+ shrinks or grows your character, the spacing of your eyes and your head movement shrink or grow with it, so a tiny character sees a giant world and a giant sees a miniature one. Applied on top of World Scale.");
         Slider("Gamma", ref config.Gamma, defaultValue: 2.2f);
         Slider("Camera shake", ref config.CameraShake, defaultValue: 1, min: 0, max: 10, help: "How strongly the game's screen shake reaches your view: 0 turns it off, 1 is the game's own strength, up to 10x. The debug window (/vr debug) has a button to test it.");
         Checkbox("Seated play", ref config.SeatedPlay, "For playing sitting down. Your character keeps standing at full height: sitting low or slouching isn't read as crouching, and the direction you faced when you last recentered stays your body's forward, so turning your head in third person turns only your character's head.");

@@ -6,11 +6,13 @@ namespace FfxivVR;
 public class VRSessionData(
     View[] views,
     VRInputData vrInputData,
-    VRCameraMode cameraMode
+    VRCameraMode cameraMode,
+    ViewScale viewScale
 )
 {
     public View[] Views = views;
     public VRCameraMode CameraMode = cameraMode;
+    public ViewScale ViewScale { get; } = viewScale;
     private GameCamera? GameCamera = null;
     public VRInputData VRInputData { get; } = vrInputData;
     public NameplateAnchor[] NameplateAnchors = [];

@@ -113,18 +113,24 @@ public class DebugWindow : Window
             ImGui.Text($"DirH: {float.RadiansToDegrees(gameCamera->DirH):F2}°");
             ImGui.Text($"DirV: {float.RadiansToDegrees(gameCamera->DirV):F2}°");
             ImGui.Text($"ZoomMode: {gameCamera->ZoomMode}");
+            ImGui.Text($"Zoom distance: {gameCamera->Distance:F2} ({gameCamera->MinDistance:F2} to {gameCamera->MaxDistance:F2})");
             ImGui.Text($"ControlMode: {gameCamera->ControlMode}");
         }
 
         if (charOrGpose != null && currentCamera != null)
         {
             ImGui.Text($"CameraOffset.Y: {charOrGpose->GameObject.CameraOffset.Y:F2} == {currentCamera->Position.Y - charOrGpose->Position.Y:F2}");
+            ImGui.Text($"Draw offset: {charOrGpose->GameObject.DrawOffset.X:F3}, {charOrGpose->GameObject.DrawOffset.Y:F3}, {charOrGpose->GameObject.DrawOffset.Z:F3}");
         }
 
         if (charBase != null)
         {
             ImGui.Text($"Character Base Address: 0x{Convert.ToString((long)charBase, 16)}");
             ImGui.Text($"Height: {charBase->Height:F2}");
+            var scene = gameState.GetCharacterBase();
+            var viewScale = ViewScale.Create(charBase->Height * scene->Scale.Y, true);
+            ImGui.Text($"Scale: {scene->Scale.X:F3}, {scene->Scale.Y:F3}, {scene->Scale.Z:F3}");
+            ImGui.Text($"Character size: {viewScale.CharacterSize:F3}x, near plane {viewScale.NearPlane:F4}");
         }
     }
 }

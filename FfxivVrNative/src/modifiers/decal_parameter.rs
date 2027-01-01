@@ -15,13 +15,13 @@ pub struct DecalParameter {
 }
 
 impl DecalParameter {
-    pub fn is_decal_parameter(&self) -> bool {
+    pub fn is_decal_parameter(&self, near: f32) -> bool {
         let m = &self.world_view_proj_matrix;
         let inverse = &self.invers_world_view_proj_matrix;
         approximately(m.m31, 0.0)
             && approximately(m.m32, 0.0)
             && approximately(m.m33, 0.0)
-            && approximately(m.m34, 0.1)
+            && approximately(m.m34, near)
             && approximately(inverse.m44, 0.0)
             && is_identity(&m.mul(inverse))
     }
@@ -43,7 +43,7 @@ fn is_identity(m: &Mat4) -> bool {
 }
 
 pub fn modify_decal_parameter(buffer: &mut DecalParameter, camera: &CameraState) -> bool {
-    if !buffer.is_decal_parameter() {
+    if !buffer.is_decal_parameter(camera.near_plane()) {
         return false;
     }
     let Some(correction) = camera.eye_screen_correction() else {
@@ -62,6 +62,7 @@ pub fn modify_decal_parameter(buffer: &mut DecalParameter, camera: &CameraState)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera_state::DEFAULT_NEAR_PLANE;
     use crate::modifiers::camera_parameters::{CameraParameters, modify_camera_parameters};
 
     fn projection() -> Mat4 {
@@ -110,16 +111,16 @@ mod tests {
 
     #[test]
     fn detects_captured_decal() {
-        assert!(decal().is_decal_parameter());
+        assert!(decal().is_decal_parameter(DEFAULT_NEAR_PLANE));
         let zeroed: DecalParameter = unsafe { std::mem::zeroed() };
-        assert!(!zeroed.is_decal_parameter());
+        assert!(!zeroed.is_decal_parameter(DEFAULT_NEAR_PLANE));
     }
 
     #[test]
     fn rejects_light_param_with_stale_signature() {
         let mut light: DecalParameter = unsafe { std::mem::zeroed() };
         light.world_view_proj_matrix.m34 = 0.1;
-        assert!(!light.is_decal_parameter());
+        assert!(!light.is_decal_parameter(DEFAULT_NEAR_PLANE));
     }
 
     #[test]

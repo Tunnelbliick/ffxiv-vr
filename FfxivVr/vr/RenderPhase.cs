@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 namespace FfxivVR;
 
 abstract class RenderPhase;
-class LeftRenderPhase(View[] views, Task<FrameState> waitFrameTask, VRInputData vrInputData) : RenderPhase
+class LeftRenderPhase(View[] views, Task<FrameState> waitFrameTask, VRInputData vrInputData, ViewScale viewScale) : RenderPhase
 {
     public View[] Views = views;
     public Task<FrameState> WaitFrameTask { get; } = waitFrameTask;
@@ -17,15 +17,15 @@ class LeftRenderPhase(View[] views, Task<FrameState> waitFrameTask, VRInputData 
 
     public EyeRender CreateEyeRender()
     {
-        return new EyeRender(Eye.Left, Views[Eye.Left.ToIndex()]);
+        return new EyeRender(Eye.Left, Views[Eye.Left.ToIndex()], viewScale);
     }
 
     public RightRenderPhase Next(FrameState frameState, CompositionLayerProjectionView leftLayer)
     {
-        return new RightRenderPhase(frameState, leftLayer, Views, VRInputData);
+        return new RightRenderPhase(frameState, leftLayer, Views, VRInputData, viewScale);
     }
 }
-class RightRenderPhase(FrameState frameState, CompositionLayerProjectionView leftLayer, View[] views, VRInputData vrInputData) : RenderPhase
+class RightRenderPhase(FrameState frameState, CompositionLayerProjectionView leftLayer, View[] views, VRInputData vrInputData, ViewScale viewScale) : RenderPhase
 {
     public FrameState FrameState = frameState;
     public CompositionLayerProjectionView LeftLayer = leftLayer;
@@ -35,7 +35,7 @@ class RightRenderPhase(FrameState frameState, CompositionLayerProjectionView lef
 
     public EyeRender CreateEyeRender()
     {
-        return new EyeRender(Eye.Right, Views[Eye.Right.ToIndex()]);
+        return new EyeRender(Eye.Right, Views[Eye.Right.ToIndex()], viewScale);
     }
 
 }

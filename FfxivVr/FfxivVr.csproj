@@ -32,6 +32,13 @@
   </ItemGroup>
   <Target Name="BuildFfxivVrNative" BeforeTargets="BeforeBuild" DependsOnTargets="CompileShaders">
     <Exec Command="cargo build --release" WorkingDirectory="$(MSBuildThisFileDirectory)..\FfxivVrNative" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+    <Exec Command="cargo metadata --format-version 1 --no-deps" WorkingDirectory="$(MSBuildThisFileDirectory)..\FfxivVrNative" ConsoleToMSBuild="true" StandardOutputImportance="low" Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+      <Output TaskParameter="ConsoleOutput" PropertyName="CargoMetadata" />
+    </Exec>
+    <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+      <CargoTargetDirectory>$([System.Text.RegularExpressions.Regex]::Match($(CargoMetadata), '"target_directory":"([^"]+)"').Groups[1].Value)</CargoTargetDirectory>
+    </PropertyGroup>
+    <Copy SourceFiles="$(CargoTargetDirectory)\release\ffxiv_vr_native.dll" DestinationFolder="$(MSBuildThisFileDirectory)..\FfxivVrNative\target\release" SkipUnchangedFiles="true" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
   </Target>
   <Target Name="CompileShaders" Inputs="shaders\VertexShader.hlsl;shaders\PixelShader.hlsl;shaders\BillboardShader.hlsl" BeforeTargets="BeforeResGen" Outputs="shaders\VertexShader.cso;shaders\PixelShader.cso;shaders\BillboardShader.cso">
     <Exec Command="bash &quot;$(MSBuildThisFileDirectory)shaders/CompileShaders.sh&quot;" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />

@@ -5,7 +5,7 @@ namespace FfxivVR.Tests;
 public class InverseKinematicsTests
 {
     [Test]
-    public void Calculate2BoneTest1()
+    public void Solve2BoneTest1()
     {
         Test2BoneIK(
             new Vector3D<float>(0, 0, 0),
@@ -15,7 +15,7 @@ public class InverseKinematicsTests
 
     }
     [Test]
-    public void Calculate2BoneTest2()
+    public void Solve2BoneTest2()
     {
         Test2BoneIK(
             new Vector3D<float>(0, 0, 0),
@@ -24,7 +24,7 @@ public class InverseKinematicsTests
             new Vector3D<float>(1, 0, 0));
     }
     [Test]
-    public void Calculate2BoneTest3()
+    public void Solve2BoneTest3()
     {
         Test2BoneIK(
             new Vector3D<float>(0, 0, 0),
@@ -43,7 +43,7 @@ public class InverseKinematicsTests
             new Vector3D<float>(2, 1, 2));
     }
     [Test]
-    public void Calculate2BoneTesta()
+    public void Solve2BoneTesta()
     {
         Test2BoneIK(
             new Vector3D<float>(0, 0, 0),
@@ -52,7 +52,7 @@ public class InverseKinematicsTests
             new Vector3D<float>(2, 0, 0));
     }
     [Test]
-    public void Calculate2BoneTest4()
+    public void Solve2BoneTest4()
     {
         Test2BoneIK(
             new Vector3D<float>(-0.16794066f, 1.3948892f, 0.029538013f),
@@ -62,7 +62,7 @@ public class InverseKinematicsTests
     }
 
     [Test]
-    public void Calculate2BoneTest5()
+    public void Solve2BoneTest5()
     {
         Test2BoneIK(
             new Vector3D<float>(-0.16770929f, 1.3952233f, 0.028042033f),
@@ -72,7 +72,7 @@ public class InverseKinematicsTests
     }
 
     [Test]
-    public void Calculate2BoneTest6()
+    public void Solve2BoneTest6()
     {
         Test2BoneIK(
             new Vector3D<float>(0.07797372f, 1.4141837f, -0.15328033f),
@@ -82,44 +82,36 @@ public class InverseKinematicsTests
     }
 
 
+    private static readonly Vector3D<float> Pole = new(0, -1, -0.5f);
+
     private void Test2BoneIK(Vector3D<float> a, Vector3D<float> b, Vector3D<float> c, Vector3D<float> target)
     {
-        var (r1, r2) = new InverseKinematics().Calculate2Bone(
-            a: a,
-            b: b,
-            c: c,
-            target: target,
-            bendDirection: new Vector3D<float>(0, 0, -1));
+        var rotations = new InverseKinematics().Solve2Bone(a, b, c, target, Pole);
+        var elbow = a + Vector3D.Transform(b - a, rotations.Upper);
+        var hand = elbow + Vector3D.Transform(c - b, rotations.Lower);
+        var length = (b - a).Length + (c - b).Length;
+        var distance = InverseKinematics.SoftReach((target - a).Length, length);
+        var direction = Vector3D.Normalize(target - a);
+        AssertClose(a + direction * distance, hand);
 
-        var ba = b - a;
-        var cb = c - b;
-
-        var cbRotated = Vector3D.Transform(cb, r2);
-        var baCbRotated = ba + cbRotated;
-
-        // After applying r2, the length of AB + BC*r2 should be the same as target - a
-        Assert.That(baCbRotated.Length, Is.EqualTo((target - a).Length).Within(Epsilon));
-        // After rotating both by r1 the length is the same
-        Assert.That(Vector3D.Transform(baCbRotated, r1).Length, Is.EqualTo((target - a).Length).Within(Epsilon));
-
-        // Make sure the total length is longer than the distance to the target
-        Assert.IsTrue((c - b).Length + (b - a).Length >= (target - a).Length);
-        // Check the final rotation is at the target
-        AssertClose(a + Vector3D.Transform(baCbRotated, r1), target);
-        AssertClose(a + Vector3D.Transform(ba, r1) + Vector3D.Transform(cb, r1 * r2), target);
+        var bend = elbow - a - direction * Vector3D.Dot(elbow - a, direction);
+        if (bend.Length > 0.05f)
+        {
+            AssertClose(InverseKinematics.PerpendicularPart(Pole, direction), Vector3D.Normalize(bend));
+        }
     }
 
     private const float Epsilon = 0.005f;
 
     [Test]
-    public void Calculate2BoneTestStraight()
+    public void Solve2BoneTestStraight()
     {
-        var (a, b) = new InverseKinematics().Calculate2Bone(
+        var (a, b) = new InverseKinematics().Solve2Bone(
             a: new Vector3D<float>(0, 0, 0),
             b: new Vector3D<float>(1, 0, 0),
             c: new Vector3D<float>(2, 0, 0),
             target: new Vector3D<float>(3, 0, 0),
-            bendDirection: new Vector3D<float>(0, 0, -1));
+            pole: new Vector3D<float>(0, 0, -1));
 
         AssertClose(Quaternion<float>.Identity, a, 0.04f);
         AssertClose(Quaternion<float>.Identity, b, 0.04f);
@@ -127,7 +119,7 @@ public class InverseKinematicsTests
 
     public void AssertClose(Quaternion<float> expected, Quaternion<float> actual, float? epsilon = null)
     {
-        Assert.That(expected.X, Is.EqualTo(epsilon).Within(epsilon ?? Epsilon), $"Expected {expected} to be close to {actual}");
+        Assert.That(expected.X, Is.EqualTo(actual.X).Within(epsilon ?? Epsilon), $"Expected {expected} to be close to {actual}");
         Assert.That(expected.Y, Is.EqualTo(actual.Y).Within(epsilon ?? Epsilon), $"Expected {expected} to be close to {actual}");
         Assert.That(expected.Z, Is.EqualTo(actual.Z).Within(epsilon ?? Epsilon), $"Expected {expected} to be close to {actual}");
         Assert.That(expected.W, Is.EqualTo(actual.W).Within(epsilon ?? Epsilon), $"Expected {expected} to be close to {actual}");
