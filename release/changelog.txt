@@ -1,7 +1,2 @@
-# Merge published version 0.0.85.9
+# Keep the mouse inside the game window in VR
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-
-# Merge version 0.0.86 of the original plugin
-Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-
-# Fix alt frame prediction failing to start on Linux #173 (#174)
