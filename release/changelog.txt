@@ -1,7 +1,7 @@
-# Add playspace dragging and share where you are shown
-Hold a bound button to pull the world with that hand in first person.
-Only the drawn character moves, never its real position. The offset from
-stepping away or dragging is shared in its own small packet, which older
-clients drop and the relay forwards unchanged.
-
+# Merge published version 0.0.85.9
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+# Merge version 0.0.86 of the original plugin
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+# Fix alt frame prediction failing to start on Linux #173 (#174)
