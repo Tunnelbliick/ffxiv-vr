@@ -4,10 +4,10 @@ namespace FfxivVR;
 
 public readonly record struct ViewScale(float CharacterSize, float WorldSize)
 {
-    public const float MinSize = 0.02f;
+    public const float MinSize = 0.001f;
     public const float MaxSize = 50f;
     public const float DefaultNearPlane = 0.1f;
-    private const int MaxNearPlaneHalvings = 4;
+    private const int MaxNearPlaneHalvings = 8;
 
     public static readonly ViewScale Default = new(1, 1);
 

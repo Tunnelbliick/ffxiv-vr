@@ -1,5 +1,5 @@
 use crate::camera_state::CameraState;
-use crate::math::{Mat4, approximately, is_inverse_near_plane};
+use crate::math::{Mat4, approximately, is_inverse_near_plane, is_near_plane};
 
 pub const FOOTPRINT_INSTANCE_CAPACITY: usize = 200;
 
@@ -19,7 +19,7 @@ impl FootprintInstance {
         approximately(wvp.m31, 0.0)
             && approximately(wvp.m32, 0.0)
             && approximately(wvp.m33, 0.0)
-            && approximately(wvp.m34, near)
+            && is_near_plane(wvp.m34, near)
             && approximately(inverse.m41, 0.0)
             && approximately(inverse.m42, 0.0)
             && is_inverse_near_plane(inverse.m43, near)

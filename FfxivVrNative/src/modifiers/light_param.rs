@@ -1,5 +1,5 @@
 use crate::camera_state::CameraState;
-use crate::math::{Mat4, Vec4, approximately};
+use crate::math::{Mat4, TOLERANCE, Vec4, approximately};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -28,16 +28,16 @@ pub struct LightParamBuffer {
 }
 
 impl LightParamBuffer {
-    pub fn is_world_view_projection_matrix(&self) -> bool {
+    pub fn is_world_view_projection_matrix(&self, near: f32) -> bool {
         let m = &self.world_view_projection_matrix;
         approximately(m.m31, 0.0)
             && approximately(m.m32, 0.0)
-            && !(approximately(m.m33, 0.0) && approximately(m.m34, 0.0))
+            && !(approximately(m.m33, 0.0) && m.m34.abs() < TOLERANCE.min(near * 0.5))
     }
 }
 
 pub fn modify_light_param(buffer: &mut LightParamBuffer, camera: &CameraState) -> bool {
-    if !buffer.is_world_view_projection_matrix() {
+    if !buffer.is_world_view_projection_matrix(camera.near_plane()) {
         return false;
     }
     let Some(inverse_projection) = camera.original_projection().transpose().invert() else {
@@ -55,6 +55,7 @@ pub fn modify_light_param(buffer: &mut LightParamBuffer, camera: &CameraState) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera_state::DEFAULT_NEAR_PLANE;
 
     #[test]
     fn light_param_buffer_is_512_bytes() {
@@ -69,7 +70,7 @@ mod tests {
     fn is_world_view_projection_matrix_true_for_the_captured_signature() {
         let mut buf = buffer();
         buf.world_view_projection_matrix.m34 = 0.1;
-        assert!(buf.is_world_view_projection_matrix());
+        assert!(buf.is_world_view_projection_matrix(DEFAULT_NEAR_PLANE));
     }
 
     #[test]
@@ -77,12 +78,21 @@ mod tests {
         let mut buf = buffer();
         buf.world_view_projection_matrix.m33 = -0.016011;
         buf.world_view_projection_matrix.m34 = 0.018856;
-        assert!(buf.is_world_view_projection_matrix());
+        assert!(buf.is_world_view_projection_matrix(DEFAULT_NEAR_PLANE));
     }
 
     #[test]
     fn is_world_view_projection_matrix_false_for_zeroed_buffer() {
-        assert!(!buffer().is_world_view_projection_matrix());
+        assert!(!buffer().is_world_view_projection_matrix(DEFAULT_NEAR_PLANE));
+    }
+
+    #[test]
+    fn recognizes_a_light_behind_a_tiny_near_plane() {
+        let near = DEFAULT_NEAR_PLANE / 256.0;
+        let mut buf = buffer();
+        assert!(!buf.is_world_view_projection_matrix(near));
+        buf.world_view_projection_matrix.m34 = near;
+        assert!(buf.is_world_view_projection_matrix(near));
     }
 
     #[test]

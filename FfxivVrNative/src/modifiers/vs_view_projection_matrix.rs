@@ -1,5 +1,5 @@
 use crate::camera_state::CameraState;
-use crate::math::{Mat4, approximately};
+use crate::math::{Mat4, approximately, is_near_plane};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -12,7 +12,7 @@ impl VSViewProjectionMatrix {
         approximately(self.matrix.m13, 0.0)
             && approximately(self.matrix.m23, 0.0)
             && approximately(self.matrix.m33, 0.0)
-            && approximately(self.matrix.m43, near)
+            && is_near_plane(self.matrix.m43, near)
     }
 }
 

@@ -4,6 +4,10 @@ pub fn approximately(value: f32, target: f32) -> bool {
     (value - target).abs() < TOLERANCE
 }
 
+pub fn is_near_plane(value: f32, near: f32) -> bool {
+    (value - near).abs() < TOLERANCE.min(near * 0.1)
+}
+
 pub fn is_inverse_near_plane(value: f32, near: f32) -> bool {
     approximately(value * near * 10.0, 10.0)
 }
@@ -256,6 +260,15 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_tiny_near_plane_is_not_mistaken_for_zero() {
+        let near = 0.1 / 256.0;
+        assert!(is_near_plane(near, near));
+        assert!(!is_near_plane(0.0, near));
+        assert!(!is_near_plane(near * 2.0, near));
+        assert!(is_near_plane(0.1005, 0.1));
     }
 
     #[test]

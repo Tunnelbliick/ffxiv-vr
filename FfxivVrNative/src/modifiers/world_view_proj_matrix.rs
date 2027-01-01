@@ -1,5 +1,5 @@
 use crate::camera_state::CameraState;
-use crate::math::{Mat4, approximately};
+use crate::math::{Mat4, approximately, is_near_plane};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -12,7 +12,7 @@ impl WorldViewProjMatrix {
         approximately(self.matrix.m31, 0.0)
             && approximately(self.matrix.m32, 0.0)
             && approximately(self.matrix.m33, 0.0)
-            && approximately(self.matrix.m34, near)
+            && is_near_plane(self.matrix.m34, near)
     }
 
     pub fn is_camera_relative(&self) -> bool {

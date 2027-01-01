@@ -42,7 +42,17 @@ public class ViewScaleTests
         Assert.That(ViewScale.Create(0.5f, true).NearPlane, Is.EqualTo(0.05f).Within(1E-6f));
         Assert.That(ViewScale.Create(0.1f, true).NearPlane, Is.EqualTo(0.0125f).Within(1E-6f));
         Assert.That(ViewScale.Create(0.1f, false).NearPlane, Is.EqualTo(0.0125f).Within(1E-6f));
-        Assert.That(ViewScale.Create(0.001f, true).NearPlane, Is.EqualTo(0.00625f).Within(1E-6f));
+        Assert.That(ViewScale.Create(0.001f, true).NearPlane, Is.EqualTo(0.1f / 256).Within(1E-7f));
+    }
+
+    [Test]
+    public void AMillimetreSizedCharacterSeesTheGroundAtItsFeet()
+    {
+        const float size = 0.0025f / 1.72f;
+        var scale = ViewScale.Create(size, true);
+        Assert.That(scale.WorldSize, Is.EqualTo(size));
+        Assert.That(scale.NearPlane, Is.LessThan(1.6f * size / 4));
+        Assert.That(ViewScale.Create(ViewScale.MinSize, true).UINearPlane, Is.LessThan(0.5f));
     }
 
     [Test]

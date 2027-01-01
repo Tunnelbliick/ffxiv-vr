@@ -1,5 +1,5 @@
 use crate::camera_state::CameraState;
-use crate::math::{Mat4, Vec4, approximately};
+use crate::math::{Mat4, Vec4, approximately, is_near_plane};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -21,7 +21,7 @@ impl DecalParameter {
         approximately(m.m31, 0.0)
             && approximately(m.m32, 0.0)
             && approximately(m.m33, 0.0)
-            && approximately(m.m34, near)
+            && is_near_plane(m.m34, near)
             && approximately(inverse.m44, 0.0)
             && is_identity(&m.mul(inverse))
     }
