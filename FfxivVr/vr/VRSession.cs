@@ -43,6 +43,8 @@ public unsafe class VRSession(
 {
     private readonly BodyYaw bodyYaw = new();
     private readonly BodyOrigin bodyOrigin = new();
+    private readonly Playspace playspace = new();
+    private float trackingYaw;
     private int lastRecenter;
 
     private static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
@@ -98,6 +100,7 @@ public unsafe class VRSession(
     public void RecenterCamera()
     {
         vrSpace.RecenterCamera();
+        playspace.Reset();
     }
 
     public void ResetView()
@@ -133,6 +136,7 @@ public unsafe class VRSession(
             lastRecenter = vrSpace.RecenterCount;
             bodyYaw.Reset();
             bodyOrigin.Reset();
+            playspace.Release();
         }
         var left = phase.Views[Eye.Left.ToIndex()];
         var right = phase.Views[Eye.Right.ToIndex()];
@@ -145,8 +149,10 @@ public unsafe class VRSession(
             EyeCenter: eyeCenter,
             HmdOrientation: hmdOrientation.ToQuaternion(),
             BodyOrigin: bodyOrigin.Update(BodyIK.HeadDisplacement(eyeCenter, hmdOrientation.ToQuaternion()), configuration.SeatedPlay, Now));
+        trackingYaw = tracking.Yaw;
         if (TrackingAllowed() && poseSync.WantsLocalPose() && gameModifier.CaptureSyncPose(tracking, configuration.SyncBodyLean, configuration.SeatedPlay) is { } pose)
         {
+            pose.ShownOffset = configuration.SyncBodyLean ? gameModifier.ShownOffset(tracking, phase.CameraMode, phase.ViewScale) : Vector3D<float>.Zero;
             poseSync.PublishLocalPose(pose);
         }
         if (EnableMotionTracking())
@@ -246,11 +252,34 @@ public unsafe class VRSession(
         {
             var padDeviceExtended = PadDeviceExtended.FromPadDevice(padDevice);
             inputManager.UpdateGamepad(&padDevice->GamepadInputData, phase.VRInputData, padDeviceExtended->IsActive);
+            DragPlayspace(phase);
             if (inputManager.WasPressed(VRAction.ResetView))
             {
                 ResetView();
             }
         }
+    }
+
+    private void DragPlayspace(VRSessionData phase)
+    {
+        if (gameState.IsBetweenAreas())
+        {
+            playspace.Reset();
+        }
+        else if (firstPersonManager.IsFirstPerson && phase.CameraMode is HeadsetFirstPersonCamera && GameModifier.CanDrag())
+        {
+            Vector3D<float>? Hand(VRAction action, Silk.NET.OpenXR.Posef? palm) => inputManager.IsHeld(action) && palm is { } pose ? pose.Position.ToVector3D() : null;
+            playspace.Drag(
+                Hand(VRAction.DragPlayspaceLeft, phase.VRInputData.PalmPose.LeftPalm),
+                Hand(VRAction.DragPlayspaceRight, phase.VRInputData.PalmPose.RightPalm),
+                trackingYaw,
+                GameModifier.ViewToModelScale(phase.ViewScale, configuration.WorldScale));
+        }
+        else
+        {
+            playspace.Release();
+        }
+        gameModifier.DragOffset = playspace.Offset;
     }
 
     public CSRay? GetTargetRay(FFXIVClientStructs.FFXIV.Client.Graphics.Scene.Camera* sceneCamera, int mouseX, int mouseY)

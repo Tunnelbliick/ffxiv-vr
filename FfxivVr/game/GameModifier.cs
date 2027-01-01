@@ -155,6 +155,37 @@ public unsafe class GameModifier(
         return character->Mount.MountObject != null && character->Mount.MountObject->DrawObject != null && !isDismounting;
     }
 
+    internal Vector3D<float> DragOffset { get; set; }
+
+    internal static bool CanDrag()
+    {
+        return !Conditions.Instance()->Mounted && !Conditions.Instance()->RidingPillion;
+    }
+
+    private Vector3D<float> ActiveDrag()
+    {
+        return CanDrag() && !gameState.IsGPosing() && !gameState.IsInCutscene() ? DragOffset : Vector3D<float>.Zero;
+    }
+
+    internal static float ViewToModelScale(ViewScale viewScale, float worldScale)
+    {
+        return viewScale.WorldSize / (worldScale * viewScale.CharacterSize);
+    }
+
+    internal Vector3D<float> ShownOffset(BodyTrackingFrame tracking, VRCameraMode cameraMode, ViewScale viewScale)
+    {
+        if (!configuration.BodyFollowsHeadset || tracking.Input.Source == TrackingSource.Body)
+        {
+            return Vector3D<float>.Zero;
+        }
+        var offset = ActiveDrag();
+        if (firstPersonManager.IsFirstPerson && cameraMode is HeadsetFirstPersonCamera && IsOnFoot())
+        {
+            offset += Vector3D.Transform(tracking.BodyOrigin * ViewToModelScale(viewScale, configuration.WorldScale), MathFactory.YRotation(tracking.Yaw));
+        }
+        return Playspace.Limit(offset, Playspace.MaxShownOffset);
+    }
+
     internal Vector3D<float>? GetHeadAnchor()
     {
         var characterBase = gameState.GetCharacterBase();
@@ -178,7 +209,7 @@ public unsafe class GameModifier(
             turn = MathFactory.YRotation(BodyYaw.FacingYaw(Vector3D.Transform(Vector3D<float>.UnitZ, mount->Rotation.ToQuaternion())));
         }
         var offset = Vector3D.Transform(Vector3D.Transform(head, transform) - reference, turn.Inverse()) / size;
-        return reference + Vector3D.Transform(headAnchor.Update(offset, riding, Now), turn) * size;
+        return reference + Vector3D.Transform(headAnchor.Update(offset, riding, Now), turn) * size + ActiveDrag() * size;
     }
 
     internal float GetCharacterSize()
@@ -242,13 +273,15 @@ public unsafe class GameModifier(
         poseKeeper.Keep(pose, structure!, [.. bodySolver.GetTouchedBones(structure!), .. bodySolver.GetCrouchBones(structure!)]);
         if (solveBody)
         {
-            var headRotation = SyncSkeletonModifier.ComputeHeadRotation(skeleton->Transform.Rotation.ToQuaternion(), tracking.Yaw, tracking.HmdOrientation);
+            var skeletonWorldRotation = skeleton->Transform.Rotation.ToQuaternion();
+            var headRotation = SyncSkeletonModifier.ComputeHeadRotation(skeletonWorldRotation, tracking.Yaw, tracking.HmdOrientation);
+            var shift = Vector3D.Transform(ShownOffset(tracking, cameraMode, viewScale), skeletonWorldRotation.Inverse());
+            bodySolver.ShiftBody(pose, structure!, shift);
             if (firstPerson)
             {
                 var target = space.ToModel(tracking.EyeCenter) - Vector3D.Transform(BodyIK.EyeOffset, skeletonRotation * tracking.HmdOrientation);
                 if (IsOnFoot())
                 {
-                    bodySolver.ShiftBody(pose, structure!, Vector3D.Transform(tracking.BodyOrigin * space.Scale, skeletonRotation));
                     bodySolver.Crouch(pose, structure!, headRotation, target);
                 }
                 if (bodySolver.RestFacePosition(pose, structure!, headRotation) is { } face)
@@ -258,6 +291,7 @@ public unsafe class GameModifier(
             }
             else
             {
+                space = space with { Origin = space.Origin + shift };
                 SolveSharedBody(tracking, pose, structure!, skeletonRotation, headRotation, space, configuration.SeatedPlay);
                 syncSkeletonModifier.ApplyHead(pose, structure!, headRotation, true, 1);
             }
@@ -275,7 +309,7 @@ public unsafe class GameModifier(
         return new HandSpace(
             Origin: Vector3D.Transform(cameraMode.GetCameraPosition(gameCamera), toModel),
             Reference: cameraMode.UseHeadMovement ? Vector3D<float>.Zero : tracking.EyeCenter,
-            Scale: viewScale.WorldSize / (configuration.WorldScale * viewScale.CharacterSize),
+            Scale: ViewToModelScale(viewScale, configuration.WorldScale),
             Rotation: skeletonRotation);
     }
 

@@ -24,6 +24,7 @@ public class PoseSyncClient(Logger logger) : IDisposable
     private static readonly TimeSpan WelcomeTimeout = TimeSpan.FromSeconds(5);
 
     public readonly ConcurrentQueue<PoseMessage> Incoming = new();
+    public readonly ConcurrentQueue<OffsetMessage> IncomingOffsets = new();
 
     private readonly object gate = new();
     private Socket? socket;
@@ -119,6 +120,7 @@ public class PoseSyncClient(Logger logger) : IDisposable
         Interlocked.Exchange(ref lastWelcome, 0);
         roomPeers = -1;
         Incoming.Clear();
+        IncomingOffsets.Clear();
     }
 
     public void Send(ReadOnlySpan<byte> packet)
@@ -226,6 +228,10 @@ public class PoseSyncClient(Logger logger) : IDisposable
             else if (SyncProtocol.TryReadPose(data, out var message) && message != null && Incoming.Count < MaxQueuedMessages)
             {
                 Incoming.Enqueue(message);
+            }
+            else if (SyncProtocol.TryReadOffset(data, out var offset) && offset != null && IncomingOffsets.Count < MaxQueuedMessages)
+            {
+                IncomingOffsets.Enqueue(offset);
             }
         }
     }

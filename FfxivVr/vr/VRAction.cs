@@ -31,4 +31,6 @@ public enum VRAction
     MouseButton2,
     MouseButton3,
     ResetView,
+    DragPlayspaceLeft,
+    DragPlayspaceRight,
 }

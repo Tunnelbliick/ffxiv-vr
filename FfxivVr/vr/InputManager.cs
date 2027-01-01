@@ -51,6 +51,11 @@ public class InputManager(
             : (MOUSE_EVENT_FLAGS.MOUSEEVENTF_RIGHTDOWN, MOUSE_EVENT_FLAGS.MOUSEEVENTF_RIGHTUP);
     }
 
+    public bool IsHeld(VRAction action)
+    {
+        return actionStates.GetValueOrDefault(action)?.IsActive == true;
+    }
+
     public bool WasPressed(VRAction action)
     {
         return actionStates.GetValueOrDefault(action)?.WasPressed == true;

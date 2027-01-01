@@ -11,6 +11,8 @@ public class RemotePose
     private const float FadeInSeconds = 0.2f;
     private const float FadeOutSeconds = 0.3f;
     private const float SmoothingSeconds = 0.05f;
+    private const float OffsetSmoothingSeconds = 0.1f;
+    private const double OffsetStaleSeconds = 1;
 
     public PoseKeeper Keeper { get; } = new();
 
@@ -20,6 +22,10 @@ public class RemotePose
     private double? lastAdvanced;
     private uint lastSequence;
     private float weight;
+    private Vector3D<float> targetOffset;
+    private Vector3D<float> currentOffset;
+    private double lastOffsetReceived = double.NegativeInfinity;
+    private uint lastOffsetSequence;
 
     public bool Receive(uint sequence, SyncedPose pose, double now)
     {
@@ -32,6 +38,17 @@ public class RemotePose
         lastSequence = sequence;
         lastReceived = now;
         return true;
+    }
+
+    public void ReceiveOffset(uint sequence, Vector3D<float> offset, double now)
+    {
+        if ((int)(sequence - lastOffsetSequence) <= 0 && now - lastOffsetReceived <= RestartSeconds)
+        {
+            return;
+        }
+        targetOffset = offset;
+        lastOffsetSequence = sequence;
+        lastOffsetReceived = now;
     }
 
     public bool IsExpired(double now)
@@ -54,9 +71,13 @@ public class RemotePose
         if (weight <= 0)
         {
             current = null;
+            currentOffset = Vector3D<float>.Zero;
             return null;
         }
         current = Smooth(current, target, current == null ? 1 : 1 - MathF.Exp(-dt / SmoothingSeconds));
+        var wantedOffset = now - lastOffsetReceived < OffsetStaleSeconds ? targetOffset : Vector3D<float>.Zero;
+        currentOffset += (wantedOffset - currentOffset) * (1 - MathF.Exp(-dt / OffsetSmoothingSeconds));
+        current.ShownOffset = currentOffset;
         return (current, weight);
     }
 

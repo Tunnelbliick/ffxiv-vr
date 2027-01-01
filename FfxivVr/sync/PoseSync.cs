@@ -2,6 +2,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
+using Silk.NET.Maths;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -22,6 +23,8 @@ public unsafe class PoseSync(
 )
 {
     private const double PoseIntervalSeconds = 1.0 / 30;
+    private const double OffsetIntervalSeconds = 1.0 / 15;
+    private const float MinSharedOffset = 0.01f;
     private const double KeepaliveIntervalSeconds = 1;
 
     private readonly Dictionary<ulong, RemotePose> remotes = new();
@@ -32,6 +35,7 @@ public unsafe class PoseSync(
     private ulong room;
     private uint sequence;
     private double lastPoseSent = double.NegativeInfinity;
+    private double lastOffsetSent = double.NegativeInfinity;
     private double lastKeepalive = double.NegativeInfinity;
 
     public int ActivePlayers { get; private set; }
@@ -59,12 +63,19 @@ public unsafe class PoseSync(
         if (debugging.SyncLoopback)
         {
             loopback.Receive(sequence, pose, now);
+            loopback.ReceiveOffset(sequence, pose.ShownOffset, now);
         }
         if (IsSharingDue(now) && LocalContentId() is { } contentId)
         {
             var length = SyncProtocol.WritePose(sendBuffer, client.Token, room, SyncProtocol.PlayerId(contentId, room), sequence, pose);
             client.Send(sendBuffer.AsSpan(0, length));
             lastPoseSent = now;
+            if (pose.ShownOffset.Length > MinSharedOffset && now - lastOffsetSent >= OffsetIntervalSeconds)
+            {
+                length = SyncProtocol.WriteOffset(sendBuffer, client.Token, room, SyncProtocol.PlayerId(contentId, room), sequence, pose.ShownOffset);
+                client.Send(sendBuffer.AsSpan(0, length));
+                lastOffsetSent = now;
+            }
         }
         sequence++;
     }
@@ -128,6 +139,13 @@ public unsafe class PoseSync(
                 remotes[message.Sender] = remote;
             }
             remote.Receive(message.Sequence, message.Pose, now);
+        }
+        while (client.IncomingOffsets.TryDequeue(out var offset))
+        {
+            if (configuration.SyncShowOthers && offset.Room == room && remotes.TryGetValue(offset.Sender, out var remote))
+            {
+                remote.ReceiveOffset(offset.Sequence, offset.Offset, now);
+            }
         }
         List<ulong>? expired = null;
         foreach (var (sender, remote) in remotes)
@@ -242,14 +260,16 @@ public unsafe class PoseSync(
             return;
         }
         keeper.RestoreUnanimated(havokPose, structure);
-        var crouching = pose.Crouch > 0 && character->Mount.MountObject == null;
-        if (crouching)
+        var moved = (pose.Crouch > 0 || pose.ShownOffset != Vector3D<float>.Zero) && character->Mount.MountObject == null;
+        if (moved)
         {
             keeper.Keep(havokPose, structure, bodySolver.GetCrouchBones(structure));
+            var toModel = characterBase->Skeleton->Transform.Rotation.ToQuaternion().Inverse();
+            bodySolver.ShiftBody(havokPose, structure, Vector3D.Transform(pose.ShownOffset * weight, toModel));
             bodySolver.LowerHips(havokPose, structure, pose.Crouch * weight);
         }
         syncSkeletonModifier.Apply(characterBase->Skeleton, pose, weight);
-        if (crouching)
+        if (moved)
         {
             keeper.MarkWritten();
         }

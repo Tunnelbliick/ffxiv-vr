@@ -52,7 +52,7 @@ public class ConfigWindow : Window
     {
         ImGui.TextWrapped("Lets other players with this plugin see your VR head, hand and finger movements, and lets you see theirs. Nothing is sent unless one of the boxes below is ticked.");
         Checkbox("Share my VR pose", ref config.SyncSharePose, "While VR is running, in first or third person, sends your head, arm and finger rotations to the sync server, tagged with a hashed character id and a hashed zone id.");
-        Checkbox("Share body lean", ref config.SyncBodyLean, "Bends your shared spine and shoulders to follow where your head is and how far you reach, so others see you lean, bow, crouch and reach instead of only turning your head.");
+        Checkbox("Share body lean", ref config.SyncBodyLean, "Bends your shared spine and shoulders to follow where your head is and how far you reach, so others see you lean, bow, crouch and reach instead of only turning your head. Also shows you to them where you stepped or dragged yourself to.");
         Checkbox("Show other players' VR poses", ref config.SyncShowOthers, "Works without VR. Applies poses shared by nearby players to their characters.");
         ImGui.Text("Server");
         var server = config.SyncServer;
@@ -287,6 +287,7 @@ public class ConfigWindow : Window
 
     private void RenderLayerEditor(int layer)
     {
+        ImGui.TextWrapped("DragPlayspaceLeft and DragPlayspaceRight pull the world with that hand while held, in first person with \"Body follows your headset\" on. Only where your character is shown moves, not its real position. ResetView puts you back.");
         VRActionDropdown($"A Button", ref config.Controls[layer].AButton, layer);
         VRActionDropdown($"B Button", ref config.Controls[layer].BButton, layer);
         VRActionDropdown($"X Button", ref config.Controls[layer].XButton, layer);

@@ -84,10 +84,13 @@ public class SyncedPose
     public SyncRegions Regions;
     public Quaternion<float>? Head;
     public float Crouch;
+    public Vector3D<float> ShownOffset;
     public readonly Quaternion<float>?[] Bones = new Quaternion<float>?[SyncBones.All.Length];
 }
 
 public record PoseMessage(ulong Room, ulong Sender, uint Sequence, SyncedPose Pose);
+
+public record OffsetMessage(ulong Room, ulong Sender, uint Sequence, Vector3D<float> Offset);
 
 public enum SyncPacketType : byte
 {
@@ -109,6 +112,9 @@ public static class SyncProtocol
     public const int LegacyWelcomeSize = 12;
     public const int PoseHeaderSize = 42;
 
+    public const int OffsetSize = PoseHeaderSize + 6;
+
+    private const float OffsetUnits = 1000;
     private const byte HeadFlag = 1;
     private const int CrouchShift = 1;
     private const int CrouchMax = 127;
@@ -277,6 +283,35 @@ public static class SyncProtocol
             }
         }
         return offset;
+    }
+
+    public static int WriteOffset(Span<byte> buffer, ulong token, ulong room, ulong sender, uint sequence, Vector3D<float> offset)
+    {
+        WritePose(buffer, token, room, sender, sequence, new SyncedPose());
+        var limited = Playspace.Limit(offset, Playspace.MaxShownOffset) * OffsetUnits;
+        BinaryPrimitives.WriteInt16LittleEndian(buffer[PoseHeaderSize..], (short)MathF.Round(limited.X));
+        BinaryPrimitives.WriteInt16LittleEndian(buffer[(PoseHeaderSize + 2)..], (short)MathF.Round(limited.Y));
+        BinaryPrimitives.WriteInt16LittleEndian(buffer[(PoseHeaderSize + 4)..], (short)MathF.Round(limited.Z));
+        return OffsetSize;
+    }
+
+    public static bool TryReadOffset(ReadOnlySpan<byte> data, out OffsetMessage? message)
+    {
+        message = null;
+        if (data.Length != OffsetSize || ReadType(data) != SyncPacketType.Pose || data[32] != 0 || BinaryPrimitives.ReadUInt64LittleEndian(data[34..]) != 0)
+        {
+            return false;
+        }
+        var offset = new Vector3D<float>(
+            BinaryPrimitives.ReadInt16LittleEndian(data[PoseHeaderSize..]),
+            BinaryPrimitives.ReadInt16LittleEndian(data[(PoseHeaderSize + 2)..]),
+            BinaryPrimitives.ReadInt16LittleEndian(data[(PoseHeaderSize + 4)..])) / OffsetUnits;
+        message = new OffsetMessage(
+            Room: BinaryPrimitives.ReadUInt64LittleEndian(data[12..]),
+            Sender: BinaryPrimitives.ReadUInt64LittleEndian(data[20..]),
+            Sequence: BinaryPrimitives.ReadUInt32LittleEndian(data[28..]),
+            Offset: Playspace.Limit(offset, Playspace.MaxShownOffset));
+        return true;
     }
 
     public static bool TryReadPose(ReadOnlySpan<byte> data, out PoseMessage? message)
