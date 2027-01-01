@@ -1,6 +1,7 @@
-# Share crouching and keep the body under the headset
-Send the crouch depth in spare bits of the pose packet's flags, which
-older clients ignore, and lower the hips with planted feet on both ends.
-Move the drawn body along when stepping away from the center on foot.
+# Add playspace dragging and share where you are shown
+Hold a bound button to pull the world with that hand in first person.
+Only the drawn character moves, never its real position. The offset from
+stepping away or dragging is shared in its own small packet, which older
+clients drop and the relay forwards unchanged.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
