@@ -83,6 +83,7 @@ public class SyncedPose
 {
     public SyncRegions Regions;
     public Quaternion<float>? Head;
+    public float Crouch;
     public readonly Quaternion<float>?[] Bones = new Quaternion<float>?[SyncBones.All.Length];
 }
 
@@ -109,6 +110,8 @@ public static class SyncProtocol
     public const int PoseHeaderSize = 42;
 
     private const byte HeadFlag = 1;
+    private const int CrouchShift = 1;
+    private const int CrouchMax = 127;
     private const float ComponentRange = 0.70710678f;
     private const int ComponentBits = 10;
     private const int ComponentMax = (1 << ComponentBits) - 1;
@@ -247,7 +250,8 @@ public static class SyncProtocol
         BinaryPrimitives.WriteUInt64LittleEndian(buffer[12..], room);
         BinaryPrimitives.WriteUInt64LittleEndian(buffer[20..], sender);
         BinaryPrimitives.WriteUInt32LittleEndian(buffer[28..], sequence);
-        buffer[32] = pose.Head != null ? HeadFlag : (byte)0;
+        var crouch = (int)MathF.Round(Math.Clamp(pose.Crouch, 0f, 1f) * CrouchMax);
+        buffer[32] = (byte)((pose.Head != null ? HeadFlag : 0) | (crouch << CrouchShift));
         buffer[33] = (byte)pose.Regions;
         ulong mask = 0;
         for (int i = 0; i < pose.Bones.Length; i++)
@@ -297,6 +301,7 @@ public static class SyncProtocol
         var pose = new SyncedPose
         {
             Regions = (SyncRegions)data[33] & SyncBones.Known,
+            Crouch = (flags >> CrouchShift) / (float)CrouchMax,
         };
         var offset = PoseHeaderSize;
         if (hasHead)

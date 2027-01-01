@@ -52,7 +52,7 @@ public class ConfigWindow : Window
     {
         ImGui.TextWrapped("Lets other players with this plugin see your VR head, hand and finger movements, and lets you see theirs. Nothing is sent unless one of the boxes below is ticked.");
         Checkbox("Share my VR pose", ref config.SyncSharePose, "While VR is running, in first or third person, sends your head, arm and finger rotations to the sync server, tagged with a hashed character id and a hashed zone id.");
-        Checkbox("Share body lean", ref config.SyncBodyLean, "Bends your shared spine and shoulders to follow where your head is and how far you reach, so others see you lean, bow and reach instead of only turning your head.");
+        Checkbox("Share body lean", ref config.SyncBodyLean, "Bends your shared spine and shoulders to follow where your head is and how far you reach, so others see you lean, bow, crouch and reach instead of only turning your head.");
         Checkbox("Show other players' VR poses", ref config.SyncShowOthers, "Works without VR. Applies poses shared by nearby players to their characters.");
         ImGui.Text("Server");
         var server = config.SyncServer;
@@ -122,7 +122,7 @@ public class ConfigWindow : Window
         Checkbox("Use Standard Movement", ref config.EnableStandardMovementInFirstPerson);
         Slider("Height offset", ref config.FirstPersonHeightOffset, defaultValue: 0, min: -1, max: 1);
         Checkbox("Head Relative Movement", ref config.EnableHeadRelativeMovement, "Movement is relative to your head facing direction.");
-        Checkbox("Body follows your headset", ref config.BodyFollowsHeadset, "Your view stays on your real head and your character's body moves to meet it: it leans, twists and crouches with you, and animations no longer shake the view. In third person your character leans and looks around the way other plugin users see it. Replaces the two camera options below. Full body tracking still locks the camera to the head.");
+        Checkbox("Body follows your headset", ref config.BodyFollowsHeadset, "Your view stays on your real head and your character's body moves to meet it: it leans, twists and crouches with you, stays under you when you step away from your center, and animations no longer shake the view. In third person your character leans and looks around the way other plugin users see it. Replaces the two camera options below. Full body tracking still locks the camera to the head.");
         ImGui.BeginDisabled(config.BodyFollowsHeadset);
         Checkbox("Camera follows Head", ref config.FollowCharacter, "Centers the camera on your characters head.");
         Checkbox("Camera is locked to Head", ref config.LockToHead, "Locks the camera to your characters head.");

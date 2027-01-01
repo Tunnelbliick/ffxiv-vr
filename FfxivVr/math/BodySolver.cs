@@ -1,6 +1,7 @@
 using FFXIVClientStructs.Havok.Animation.Rig;
 using FFXIVClientStructs.Havok.Common.Base.Math.QsTransform;
 using Silk.NET.Maths;
+using System;
 using System.Collections.Generic;
 
 namespace FfxivVR;
@@ -107,38 +108,85 @@ public unsafe class BodySolver(
         return bones.ToArray();
     }
 
-    public void Crouch(hkaPose* pose, SkeletonStructure structure, Quaternion<float> head, Vector3D<float> target)
+    private record Stance(Bone Hips, Bone HipsParent, Leg Left, Leg Right);
+
+    private static Stance? GetStance(SkeletonStructure structure)
     {
-        if (structure.GetBone(HumanBones.Abdomen) is not Bone abdomen
+        if (structure.GetBone(HumanBones.Abdomen) is not Bone hips
             || structure.GetBone(HumanBones.SpineA) is not Bone spine
-            || structure.GetBone(HumanBones.SpineC) is not Bone chest
             || GetLeg(structure, HumanBones.LegLeftA, HumanBones.LegLeftC, HumanBones.LegLeftD) is not { } left
             || GetLeg(structure, HumanBones.LegRightA, HumanBones.LegRightC, HumanBones.LegRightD) is not { } right
-            || structure.GetParent(abdomen) is not Bone parent
-            || !structure.IsAncestor(abdomen, spine)
-            || !structure.IsAncestor(abdomen, left.Thigh)
-            || !structure.IsAncestor(abdomen, right.Thigh)
+            || structure.GetParent(hips) is not Bone parent
+            || !structure.IsAncestor(hips, spine)
+            || !structure.IsAncestor(hips, left.Thigh)
+            || !structure.IsAncestor(hips, right.Thigh))
+        {
+            return null;
+        }
+        return new Stance(hips, parent, left, right);
+    }
+
+    private static float MaxDrop(hkaPose* pose, Stance stance)
+    {
+        var hip = stance.Left.Thigh.GetModelTransforms(pose)->Translation.Y;
+        var foot = stance.Left.Foot.GetModelTransforms(pose)->Translation.Y;
+        return MathF.Max(0, (hip - foot) * MaxPelvisDropShare);
+    }
+
+    public float Crouch(hkaPose* pose, SkeletonStructure structure, Quaternion<float> head, Vector3D<float> target)
+    {
+        if (GetStance(structure) is not { } stance
+            || structure.GetBone(HumanBones.SpineA) is not Bone spine
+            || structure.GetBone(HumanBones.SpineC) is not Bone chest
             || RestFacePosition(pose, structure, head) is not { } face)
+        {
+            return 0;
+        }
+        var maxDrop = MaxDrop(pose, stance);
+        if (maxDrop < MinPelvisDrop)
+        {
+            return 0;
+        }
+        var upright = BodyIK.Uprightness(chest.GetModelTransforms(pose)->Rotation.ToQuaternion() * structure.GetReferenceModelRotation(chest).Inverse());
+        var drop = BodyIK.PelvisDrop(spine.GetModelTransforms(pose)->Translation.ToVector3D(), face, target, maxDrop) * upright;
+        var crouch = drop / maxDrop;
+        LowerHips(pose, structure, crouch);
+        return crouch;
+    }
+
+    public void LowerHips(hkaPose* pose, SkeletonStructure structure, float crouch)
+    {
+        if (GetStance(structure) is not { } stance)
         {
             return;
         }
-        var upright = BodyIK.Uprightness(chest.GetModelTransforms(pose)->Rotation.ToQuaternion() * structure.GetReferenceModelRotation(chest).Inverse());
-        var leftFoot = *left.Foot.GetModelTransforms(pose);
-        var rightFoot = *right.Foot.GetModelTransforms(pose);
-        var hip = left.Thigh.GetModelTransforms(pose)->Translation.ToVector3D();
-        var maxDrop = (hip.Y - leftFoot.Translation.Y) * MaxPelvisDropShare;
-        var drop = BodyIK.PelvisDrop(spine.GetModelTransforms(pose)->Translation.ToVector3D(), face, target, maxDrop) * upright;
+        var drop = MaxDrop(pose, stance) * Math.Clamp(crouch, 0f, 1f);
         if (drop < MinPelvisDrop)
         {
             return;
         }
-        var offset = Vector3D.Transform(new Vector3D<float>(0, -drop, 0), parent.GetModelTransforms(pose)->Rotation.ToQuaternion().Inverse());
-        var local = abdomen.GetLocalTransforms(pose);
-        local->Translation.X += offset.X;
-        local->Translation.Y += offset.Y;
-        local->Translation.Z += offset.Z;
-        PlantFoot(pose, left, leftFoot);
-        PlantFoot(pose, right, rightFoot);
+        var leftFoot = *stance.Left.Foot.GetModelTransforms(pose);
+        var rightFoot = *stance.Right.Foot.GetModelTransforms(pose);
+        MoveHips(pose, stance, new Vector3D<float>(0, -drop, 0));
+        PlantFoot(pose, stance.Left, leftFoot);
+        PlantFoot(pose, stance.Right, rightFoot);
+    }
+
+    public void ShiftBody(hkaPose* pose, SkeletonStructure structure, Vector3D<float> offset)
+    {
+        if (GetStance(structure) is { } stance)
+        {
+            MoveHips(pose, stance, offset);
+        }
+    }
+
+    private static void MoveHips(hkaPose* pose, Stance stance, Vector3D<float> offset)
+    {
+        var localOffset = Vector3D.Transform(offset, stance.HipsParent.GetModelTransforms(pose)->Rotation.ToQuaternion().Inverse());
+        var local = stance.Hips.GetLocalTransforms(pose);
+        local->Translation.X += localOffset.X;
+        local->Translation.Y += localOffset.Y;
+        local->Translation.Z += localOffset.Z;
     }
 
     private record Leg(Bone Thigh, Bone Calf, Bone Foot);

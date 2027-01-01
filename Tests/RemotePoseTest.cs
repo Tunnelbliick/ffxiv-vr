@@ -65,4 +65,17 @@ public class RemotePoseTests
         var settled = remote.Advance(0.5)!.Value.pose.Head!.Value.ToYawPitchRoll().yaw;
         Assert.That(settled, Is.EqualTo(1).Within(0.01f));
     }
+
+    [Test]
+    public void TheCrouchIsSmoothed()
+    {
+        var remote = new RemotePose();
+        remote.Receive(1, new SyncedPose(), 0);
+        remote.Advance(0);
+        remote.Advance(0.1);
+        remote.Receive(2, new SyncedPose { Crouch = 1 }, 0.1);
+        Assert.That(remote.Advance(0.12)!.Value.pose.Crouch, Is.GreaterThan(0).And.LessThan(1));
+        remote.Receive(3, new SyncedPose { Crouch = 1 }, 0.5);
+        Assert.That(remote.Advance(0.6)!.Value.pose.Crouch, Is.GreaterThan(0.9f));
+    }
 }

@@ -15,6 +15,8 @@ public unsafe class PoseSync(
     ITargetManager targetManager,
     GameState gameState,
     SyncSkeletonModifier syncSkeletonModifier,
+    SkeletonModifier skeletonModifier,
+    BodySolver bodySolver,
     PoseSyncClient client,
     Debugging debugging
 )
@@ -188,7 +190,7 @@ public unsafe class PoseSync(
                 {
                     continue;
                 }
-                ApplyTo(character, pose, weight);
+                ApplyTo(character, remote.Keeper, pose, weight);
                 active++;
             }
         }
@@ -215,10 +217,10 @@ public unsafe class PoseSync(
         {
             return;
         }
-        ApplyTo((Character*)gameObject, pose, weight);
+        ApplyTo((Character*)gameObject, loopback.Keeper, pose, weight);
     }
 
-    private void ApplyTo(Character* character, SyncedPose pose, float weight)
+    private void ApplyTo(Character* character, PoseKeeper keeper, SyncedPose pose, float weight)
     {
         var drawObject = character->GameObject.DrawObject;
         if (drawObject == null || drawObject->GetObjectType() != ObjectType.CharacterBase)
@@ -230,6 +232,26 @@ public unsafe class PoseSync(
         {
             return;
         }
+        if (characterBase->Skeleton == null)
+        {
+            return;
+        }
+        var havokPose = SkeletonModifier.GetPose(characterBase->Skeleton);
+        if (havokPose == null || skeletonModifier.GetSkeletonStructure(characterBase->Skeleton) is not { } structure)
+        {
+            return;
+        }
+        keeper.RestoreUnanimated(havokPose, structure);
+        var crouching = pose.Crouch > 0 && character->Mount.MountObject == null;
+        if (crouching)
+        {
+            keeper.Keep(havokPose, structure, bodySolver.GetCrouchBones(structure));
+            bodySolver.LowerHips(havokPose, structure, pose.Crouch * weight);
+        }
         syncSkeletonModifier.Apply(characterBase->Skeleton, pose, weight);
+        if (crouching)
+        {
+            keeper.MarkWritten();
+        }
     }
 }

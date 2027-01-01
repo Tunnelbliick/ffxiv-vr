@@ -246,8 +246,9 @@ public unsafe class GameModifier(
             if (firstPerson)
             {
                 var target = space.ToModel(tracking.EyeCenter) - Vector3D.Transform(BodyIK.EyeOffset, skeletonRotation * tracking.HmdOrientation);
-                if (!Conditions.Instance()->Mounted && !Conditions.Instance()->RidingPillion && !Conditions.Instance()->InThatPosition)
+                if (IsOnFoot())
                 {
+                    bodySolver.ShiftBody(pose, structure!, Vector3D.Transform(tracking.BodyOrigin * space.Scale, skeletonRotation));
                     bodySolver.Crouch(pose, structure!, headRotation, target);
                 }
                 if (bodySolver.RestFacePosition(pose, structure!, headRotation) is { } face)
@@ -257,7 +258,7 @@ public unsafe class GameModifier(
             }
             else
             {
-                SolveBody(pose, structure!, BodyLean(tracking, skeletonRotation, configuration.SeatedPlay), headRotation, input, space);
+                SolveSharedBody(tracking, pose, structure!, skeletonRotation, headRotation, space, configuration.SeatedPlay);
                 syncSkeletonModifier.ApplyHead(pose, structure!, headRotation, true, 1);
             }
         }
@@ -283,10 +284,24 @@ public unsafe class GameModifier(
         return new HandSpace(head, tracking.BodyOrigin - BodyIK.EyeOffset, 1, skeletonRotation);
     }
 
-    private static Vector3D<float> BodyLean(BodyTrackingFrame tracking, Quaternion<float> skeletonRotation, bool seated)
+    private static bool IsOnFoot()
     {
-        var displacement = BodyIK.HeadDisplacement(tracking.EyeCenter, tracking.HmdOrientation) - tracking.BodyOrigin;
-        return BodyIK.ClampLean(Vector3D.Transform(displacement, skeletonRotation), seated);
+        var conditions = Conditions.Instance();
+        return !conditions->Mounted && !conditions->RidingPillion && !conditions->InThatPosition && !conditions->Swimming && !conditions->Diving;
+    }
+
+    private float SolveSharedBody(BodyTrackingFrame tracking, hkaPose* pose, SkeletonStructure structure, Quaternion<float> skeletonRotation, Quaternion<float> headRotation, HandSpace space, bool seated)
+    {
+        var displacement = Vector3D.Transform(BodyIK.HeadDisplacement(tracking.EyeCenter, tracking.HmdOrientation) - tracking.BodyOrigin, skeletonRotation);
+        var crouch = 0f;
+        if (!seated && IsOnFoot() && bodySolver.RestFacePosition(pose, structure, headRotation) is { } standing)
+        {
+            var target = standing + displacement;
+            crouch = bodySolver.Crouch(pose, structure, headRotation, target);
+            displacement = target - (bodySolver.RestFacePosition(pose, structure, headRotation) ?? standing);
+        }
+        SolveBody(pose, structure, BodyIK.ClampLean(displacement, seated), headRotation, tracking.Input, space);
+        return crouch;
     }
 
     private void SolveBody(hkaPose* pose, SkeletonStructure structure, Vector3D<float> displacement, Quaternion<float> headRotation, TrackingInput input, HandSpace space)
@@ -321,15 +336,20 @@ public unsafe class GameModifier(
         };
         var headRotation = SyncSkeletonModifier.ComputeHeadRotation(skeleton->Transform.Rotation.ToQuaternion(), tracking.Yaw, tracking.HmdOrientation);
         var space = BodySpace(tracking, skeletonRotation, head);
-        var bones = bodySolver.GetTouchedBones(structure!);
+        var crouch = 0f;
+        Bone[] bones = [.. bodySolver.GetTouchedBones(structure!), .. bodySolver.GetCrouchBones(structure!)];
         var saved = BodySolver.SaveLocalTransforms(pose, bones);
         if (lean && input.Source != TrackingSource.Body)
         {
             regions |= SyncRegions.Spine;
-            SolveBody(pose, structure!, BodyLean(tracking, skeletonRotation, seated), headRotation, input, space);
+            crouch = SolveSharedBody(tracking, pose, structure!, skeletonRotation, headRotation, space, seated);
         }
         ApplyTracking(input, tracking.RuntimeAdjustments, pose, structure!, space);
         var synced = syncSkeletonModifier.Capture(skeleton, regions, headRotation);
+        if (synced != null)
+        {
+            synced.Crouch = crouch;
+        }
         BodySolver.RestoreLocalTransforms(pose, bones, saved);
         return synced;
     }

@@ -72,6 +72,24 @@ public class SyncProtocolTests
     }
 
     [Test]
+    public void TheCrouchTravelsInSpareFlagBits()
+    {
+        var buffer = new byte[SyncProtocol.MaxPacketSize];
+        foreach (var crouch in new[] { 0f, 0.37f, 1f, 3f })
+        {
+            foreach (Quaternion<float>? head in new Quaternion<float>?[] { null, Quaternion<float>.Identity })
+            {
+                var length = SyncProtocol.WritePose(buffer, 1, 2, 3, 4, new SyncedPose { Head = head, Crouch = crouch });
+                Assert.That(length, Is.EqualTo(SyncProtocol.PoseHeaderSize + (head == null ? 0 : 4)));
+                Assert.That((buffer[32] & 1) != 0, Is.EqualTo(head != null));
+                Assert.That(SyncProtocol.TryReadPose(buffer.AsSpan(0, length), out var message), Is.True);
+                Assert.That(message!.Pose.Crouch, Is.EqualTo(MathF.Min(crouch, 1)).Within(0.005f));
+                Assert.That(message.Pose.Head != null, Is.EqualTo(head != null));
+            }
+        }
+    }
+
+    [Test]
     public void RejectsMalformedPosePackets()
     {
         var pose = new SyncedPose { Regions = SyncRegions.Arms };

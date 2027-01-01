@@ -12,6 +12,8 @@ public class RemotePose
     private const float FadeOutSeconds = 0.3f;
     private const float SmoothingSeconds = 0.05f;
 
+    public PoseKeeper Keeper { get; } = new();
+
     private SyncedPose? target;
     private SyncedPose? current;
     private double lastReceived = double.NegativeInfinity;
@@ -64,6 +66,7 @@ public class RemotePose
         {
             Regions = to.Regions,
             Head = Slerp(from?.Head, to.Head, amount),
+            Crouch = float.Lerp(from?.Crouch ?? to.Crouch, to.Crouch, amount),
         };
         for (int i = 0; i < result.Bones.Length; i++)
         {
