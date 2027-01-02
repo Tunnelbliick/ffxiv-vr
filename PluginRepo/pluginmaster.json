@@ -3,7 +3,7 @@
     "Author": "Steelgunner90",
     "Name": "FFXIV VR (Pose Sync test)",
     "InternalName": "FfxivVR",
-    "AssemblyVersion": "0.0.86.5",
+    "AssemblyVersion": "0.0.86.6",
     "Description": "A VR mod for FFXIV. Run /vr to open settings. Test build with pose sync: other players with this build can see your VR head and hand movements (Sync tab).",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Tunnelbliick/ffxiv-vr",
@@ -17,10 +17,10 @@
     "LoadPriority": 69420,
     "Punchline": "A VR mod for FFXIV, with pose sync",
     "AcceptsFeedback": true,
-    "Changelog": "# Fix final newline in PivotShakeTest\r\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\r\n\r\n# Show SizeWish's stomp shake in first person and tame it in third\r\nSizeWish shakes the whole camera by a share of the distance to the\r\nstomper. Take that raw movement out of the game camera and replace it\r\nwith a bounded shake in headset space, the same for both eyes.\r\n\r\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
-    "DownloadLinkInstall": "https://github.com/Tunnelbliick/ffxiv-vr/releases/download/v0.0.86.5/FfxivVR.zip",
-    "DownloadLinkTesting": "https://github.com/Tunnelbliick/ffxiv-vr/releases/download/v0.0.86.5/FfxivVR.zip",
-    "DownloadLinkUpdate": "https://github.com/Tunnelbliick/ffxiv-vr/releases/download/v0.0.86.5/FfxivVR.zip",
-    "LastUpdated": 1798908738
+    "Changelog": "# Copy the game's depth when SizeWish makes it 32-bit\r\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+    "DownloadLinkInstall": "https://github.com/Tunnelbliick/ffxiv-vr/releases/download/v0.0.86.6/FfxivVR.zip",
+    "DownloadLinkTesting": "https://github.com/Tunnelbliick/ffxiv-vr/releases/download/v0.0.86.6/FfxivVR.zip",
+    "DownloadLinkUpdate": "https://github.com/Tunnelbliick/ffxiv-vr/releases/download/v0.0.86.6/FfxivVR.zip",
+    "LastUpdated": 1798909413
   }
 ]

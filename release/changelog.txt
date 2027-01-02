@@ -1,9 +1,2 @@
-# Fix final newline in PivotShakeTest
-Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-
-# Show SizeWish's stomp shake in first person and tame it in third
-SizeWish shakes the whole camera by a share of the distance to the
-stomper. Take that raw movement out of the game camera and replace it
-with a bounded shake in headset space, the same for both eyes.
-
+# Copy the game's depth when SizeWish makes it 32-bit
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
