@@ -32,4 +32,9 @@ public class VRSessionData(
         GameCamera = factory();
         return GameCamera;
     }
+
+    public GameCamera? PeekGameCamera(Func<GameCamera?> factory)
+    {
+        return GameCamera ?? factory();
+    }
 }

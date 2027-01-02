@@ -77,14 +77,14 @@ public class BodyTrackingTests
         var anchor = new HeadAnchor();
         var standing = new Vector3D<float>(0, 1.5f, 0);
         var now = 10.0;
-        anchor.Update(standing, false, now);
+        anchor.Update(standing, AnchorFrame.World, now);
         var low = float.MaxValue;
         var high = float.MinValue;
         for (var i = 0; i < 900; i++)
         {
             now += Frame;
             var bob = 0.04f * (float)Math.Sin(now * 2 * Math.PI * 2.8);
-            var y = anchor.Update(standing + new Vector3D<float>(0, bob, 0), false, now).Y;
+            var y = anchor.Update(standing + new Vector3D<float>(0, bob, 0), AnchorFrame.World, now).Y;
             low = MathF.Min(low, y);
             high = MathF.Max(high, y);
         }
@@ -94,18 +94,75 @@ public class BodyTrackingTests
         for (var i = 0; i < 180; i++)
         {
             now += Frame;
-            anchor.Update(sitting, false, now);
+            anchor.Update(sitting, AnchorFrame.World, now);
         }
-        AssertClose(sitting, anchor.Update(sitting, false, now + Frame), 0.01f);
+        AssertClose(sitting, anchor.Update(sitting, AnchorFrame.World, now + Frame), 0.01f);
     }
 
     [Test]
     public void TheAnchorSnapsWhenMounting()
     {
         var anchor = new HeadAnchor();
-        anchor.Update(new(0, 1.5f, 0), false, 1);
+        anchor.Update(new(0, 1.5f, 0), AnchorFrame.World, 1);
         var riding = new Vector3D<float>(0, 2, 0.3f);
-        AssertClose(riding, anchor.Update(riding, true, 1 + Frame));
+        AssertClose(riding, anchor.Update(riding, AnchorFrame.Mount, 1 + Frame));
+    }
+
+    [Test]
+    public void ARiderTurnedByTheirSeatKeepsTheViewOnTheirHead()
+    {
+        var anchor = new HeadAnchor();
+        var head = new Vector3D<float>(0, 1.5f, 0);
+        var now = 1.0;
+        anchor.Update(head, AnchorFrame.World, now);
+        for (var i = 0; i < 90; i++)
+        {
+            now += Frame;
+            var turn = Quaternion<float>.CreateFromYawPitchRoll(i * 0.05f, i * 0.03f, 0);
+            var world = Vector3D.Transform(head, turn);
+            var local = Vector3D.Transform(world, turn.Inverse());
+            AssertClose(world, Vector3D.Transform(anchor.Update(local, AnchorFrame.Body, now), turn));
+        }
+    }
+
+    [Test]
+    public void TheViewFollowsAPlaceTheBodyIsMovedToBeforeDrawing()
+    {
+        var placement = new LatePlacement();
+        var seat = new Vector3D<float>(4, 15, 2);
+        var late = new Vector3D<float>(0.1f, 0.02f, 0);
+        for (var i = 0; i < 3; i++)
+        {
+            placement.Sample(7, seat);
+            placement.Measure(7, seat + late);
+        }
+        AssertClose(late, placement.Shift);
+    }
+
+    [Test]
+    public void OneJumpOrAnotherBodyDoesNotMoveTheView()
+    {
+        var placement = new LatePlacement();
+        var seat = new Vector3D<float>(4, 15, 2);
+        placement.Sample(7, seat);
+        placement.Measure(7, seat);
+        placement.Sample(7, seat);
+        placement.Measure(7, seat + new Vector3D<float>(0, 20, 0));
+        AssertClose(Vector3D<float>.Zero, placement.Shift);
+        placement.Sample(7, seat);
+        placement.Measure(8, seat + new Vector3D<float>(0, 20, 0));
+        AssertClose(Vector3D<float>.Zero, placement.Shift);
+        placement.Measure(7, seat);
+        AssertClose(Vector3D<float>.Zero, placement.Shift);
+    }
+
+    [TestCase(1f)]
+    [TestCase(0.0015f)]
+    public void ACharacterDrawnElsewhereIsCarried(float size)
+    {
+        var position = new Vector3D<float>(1, 2, 3);
+        Assert.That(CarriedState.IsAway(position, position + new Vector3D<float>(0, 0.1f * size, 0), size), Is.False);
+        Assert.That(CarriedState.IsAway(position, position + new Vector3D<float>(1.7f, 15.7f, 0), size), Is.True);
     }
 
     [Test]

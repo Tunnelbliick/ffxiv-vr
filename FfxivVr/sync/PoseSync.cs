@@ -260,7 +260,7 @@ public unsafe class PoseSync(
             return;
         }
         keeper.RestoreUnanimated(havokPose, structure);
-        var moved = (pose.Crouch > 0 || pose.ShownOffset != Vector3D<float>.Zero) && character->Mount.MountObject == null;
+        var moved = (pose.Crouch > 0 || pose.ShownOffset != Vector3D<float>.Zero) && character->Mount.MountObject == null && !CarriedState.IsAttached(character);
         if (moved)
         {
             keeper.Keep(havokPose, structure, bodySolver.GetCrouchBones(structure));

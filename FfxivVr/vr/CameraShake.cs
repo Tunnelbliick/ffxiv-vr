@@ -101,6 +101,11 @@ public class CameraShake
         PeakAngle = MathF.Max(PeakAngle * decay, MathF.Max(MathF.Abs(Pitch), MathF.Max(MathF.Abs(Yaw), MathF.Abs(Roll))));
     }
 
+    public void Restart()
+    {
+        lastUpdate = null;
+    }
+
     private static Vector3D<float> Follow(Vector3D<float> average, Vector3D<float> raw, float amount, bool restart)
     {
         if (restart || !IsFinite(average) || (raw - average).Length > ResetDistance)

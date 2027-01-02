@@ -3,6 +3,13 @@ using System;
 
 namespace FfxivVR;
 
+public enum AnchorFrame
+{
+    World,
+    Mount,
+    Body,
+}
+
 public class HeadAnchor
 {
     public const float SmoothSeconds = 0.25f;
@@ -11,16 +18,16 @@ public class HeadAnchor
 
     private Vector3D<float>? first;
     private Vector3D<float> second;
-    private bool wasMounted;
+    private AnchorFrame lastFrame;
     private double lastUpdate;
 
-    public Vector3D<float> Update(Vector3D<float> offset, bool mounted, double now)
+    public Vector3D<float> Update(Vector3D<float> offset, AnchorFrame frame, double now)
     {
         var dt = now - lastUpdate;
         lastUpdate = now;
-        if (first is not { } previous || mounted != wasMounted || dt < 0 || dt > MaxStep || (offset - second).Length > SnapDistance)
+        if (first is not { } previous || frame != lastFrame || dt < 0 || dt > MaxStep || (offset - second).Length > SnapDistance)
         {
-            wasMounted = mounted;
+            lastFrame = frame;
             first = offset;
             second = offset;
             return offset;

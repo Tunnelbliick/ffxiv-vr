@@ -31,6 +31,7 @@ public unsafe class GameModifier(
     private readonly TrackedHold<TrackedPalm> rightPalm = new();
     private readonly PoseKeeper poseKeeper = new();
     private readonly HeadAnchor headAnchor = new();
+    private readonly LatePlacement latePlacement = new();
 
     private const double SampleLifetime = 0.25;
     private CharacterBase* sampledCharacter;
@@ -54,6 +55,7 @@ public unsafe class GameModifier(
         {
             return;
         }
+        latePlacement.Sample((nint)characterBase, characterBase->Position.ToVector3D());
         poseKeeper.RestoreUnanimated(pose, structure);
         if (skeletonModifier.GetHeadPosition(characterBase->Skeleton) is { } head)
         {
@@ -61,6 +63,28 @@ public unsafe class GameModifier(
             sampledHead = head;
             sampledAt = Now;
         }
+    }
+
+    public void MeasureLatePlacement()
+    {
+        var characterBase = gameState.GetCharacterBase();
+        latePlacement.Measure((nint)characterBase, characterBase == null ? Vector3D<float>.Zero : characterBase->Position.ToVector3D());
+    }
+
+    private Vector3D<float> DrawnPosition(CharacterBase* characterBase)
+    {
+        var position = characterBase->Position.ToVector3D();
+        return IsCarried() ? position + latePlacement.Shift : position;
+    }
+
+    internal bool IsCarried()
+    {
+        return CarriedState.IsDrawnAway(gameState.getCharacterOrGpose());
+    }
+
+    private bool IsAttached()
+    {
+        return CarriedState.IsAttached(gameState.getCharacterOrGpose());
     }
 
     public TrackingInput HoldTracking(VRInputData input, double now)
@@ -142,7 +166,7 @@ public unsafe class GameModifier(
         }
         else
         {
-            headTransforms = MathFactory.CreateScaleRotationTranslationMatrix(characterBase->Scale.ToVector3D(), characterBase->DrawObject.Rotation.ToQuaternion(), characterBase->Position.ToVector3D());
+            headTransforms = MathFactory.CreateScaleRotationTranslationMatrix(characterBase->Scale.ToVector3D(), characterBase->DrawObject.Rotation.ToQuaternion(), DrawnPosition(characterBase));
         }
         var actorModel = gameState.GetCharacterBaseExtended();
         var actorScale = Matrix4X4.CreateScale(actorModel->Height);
@@ -157,9 +181,9 @@ public unsafe class GameModifier(
 
     internal Vector3D<float> DragOffset { get; set; }
 
-    internal static bool CanDrag()
+    internal bool CanDrag()
     {
-        return !Conditions.Instance()->Mounted && !Conditions.Instance()->RidingPillion;
+        return !Conditions.Instance()->Mounted && !Conditions.Instance()->RidingPillion && !IsAttached();
     }
 
     private Vector3D<float> ActiveDrag()
@@ -200,16 +224,23 @@ public unsafe class GameModifier(
             return null;
         }
         var riding = IsRiding(character);
-        var reference = characterBase->Position.ToVector3D();
+        var frame = AnchorFrame.World;
+        var reference = DrawnPosition(characterBase);
         var turn = Quaternion<float>.Identity;
         if (riding)
         {
+            frame = AnchorFrame.Mount;
             var mount = character->Mount.MountObject->DrawObject;
             reference = mount->Position.ToVector3D();
             turn = MathFactory.YRotation(BodyYaw.FacingYaw(Vector3D.Transform(Vector3D<float>.UnitZ, mount->Rotation.ToQuaternion())));
         }
+        else if (IsAttached())
+        {
+            frame = AnchorFrame.Body;
+            turn = characterBase->DrawObject.Rotation.ToQuaternion();
+        }
         var offset = Vector3D.Transform(Vector3D.Transform(head, transform) - reference, turn.Inverse()) / size;
-        return reference + Vector3D.Transform(headAnchor.Update(offset, riding, Now), turn) * size + ActiveDrag() * size;
+        return reference + Vector3D.Transform(headAnchor.Update(offset, frame, Now), turn) * size + ActiveDrag() * size;
     }
 
     internal float GetCharacterSize()
@@ -318,10 +349,10 @@ public unsafe class GameModifier(
         return new HandSpace(head, tracking.BodyOrigin - BodyIK.EyeOffset, 1, skeletonRotation);
     }
 
-    private static bool IsOnFoot()
+    private bool IsOnFoot()
     {
         var conditions = Conditions.Instance();
-        return !conditions->Mounted && !conditions->RidingPillion && !conditions->InThatPosition && !conditions->Swimming && !conditions->Diving;
+        return !conditions->Mounted && !conditions->RidingPillion && !conditions->InThatPosition && !conditions->Swimming && !conditions->Diving && !IsAttached();
     }
 
     private float SolveSharedBody(BodyTrackingFrame tracking, hkaPose* pose, SkeletonStructure structure, Quaternion<float> skeletonRotation, Quaternion<float> headRotation, HandSpace space, bool seated)

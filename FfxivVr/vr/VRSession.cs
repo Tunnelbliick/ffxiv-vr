@@ -89,6 +89,8 @@ public unsafe class VRSession(
         renderStrategy.ExecuteCommands(context, commandListId, executeOriginal);
     }
 
+    private bool wasCarried;
+
     public void UpdateCamera(FFXIVClientStructs.FFXIV.Client.Graphics.Scene.Camera* camera)
     {
         if (renderStrategy.VRSessionData is VRSessionData phase)
@@ -99,7 +101,14 @@ public unsafe class VRSession(
         if (camera->RenderCamera != null)
         {
             var gameView = camera->RenderCamera->ViewMatrix.ToMatrix4X4();
-            cameraShake.Update(camera->LookAtVector.ToVector3D(), gameState.GetFixedHeadPosition(), camera->Position.ToVector3D(), vrCamera.IsLastWrittenView(gameView) ? null : gameView, Now);
+            var lookAt = camera->LookAtVector.ToVector3D();
+            var carried = gameModifier.IsCarried();
+            if (carried != wasCarried)
+            {
+                wasCarried = carried;
+                cameraShake.Restart();
+            }
+            cameraShake.Update(lookAt, carried ? lookAt : gameState.GetFixedHeadPosition(), camera->Position.ToVector3D(), vrCamera.IsLastWrittenView(gameView) ? null : gameView, Now);
         }
         renderStrategy.UpdateCamera(camera);
     }
@@ -206,6 +215,7 @@ public unsafe class VRSession(
     public float OnStartGameLoop()
     {
         var ticks = gameClock.MarkFrame();
+        gameModifier.MeasureLatePlacement();
         firstPersonManager.Update();
         resolutionManager.ConfineCursor();
         return ticks;
@@ -280,7 +290,7 @@ public unsafe class VRSession(
         {
             playspace.Reset();
         }
-        else if (firstPersonManager.IsFirstPerson && phase.CameraMode is HeadsetFirstPersonCamera && GameModifier.CanDrag())
+        else if (firstPersonManager.IsFirstPerson && phase.CameraMode is HeadsetFirstPersonCamera && gameModifier.CanDrag())
         {
             Vector3D<float>? Hand(VRAction action, Silk.NET.OpenXR.Posef? palm) => inputManager.IsHeld(action) && palm is { } pose ? pose.Position.ToVector3D() : null;
             playspace.Drag(
@@ -308,7 +318,7 @@ public unsafe class VRSession(
         {
             return null;
         }
-        if (phase.GetGameCamera(vrCamera.CreateGameCamera) is not GameCamera gameCamera)
+        if (phase.PeekGameCamera(vrCamera.CreateGameCamera) is not GameCamera gameCamera)
         {
             return null;
         }
@@ -330,7 +340,7 @@ public unsafe class VRSession(
         {
             return null;
         }
-        if (phase.GetGameCamera(vrCamera.CreateGameCamera) is not GameCamera gameCamera)
+        if (phase.PeekGameCamera(vrCamera.CreateGameCamera) is not GameCamera gameCamera)
         {
             return null;
         }
