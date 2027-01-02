@@ -10,10 +10,21 @@ public unsafe class ResourceFactory(
     DxDevice device
 )
 {
-    public DepthTarget CreateDepthTarget(Vector2D<uint> size)
+    public static (Silk.NET.DXGI.Format Depth, Silk.NET.DXGI.Format Read)? DepthViewFormats(Silk.NET.DXGI.Format texture)
     {
+        return texture switch
+        {
+            Silk.NET.DXGI.Format.FormatR24G8Typeless => (Silk.NET.DXGI.Format.FormatD24UnormS8Uint, Silk.NET.DXGI.Format.FormatR24UnormX8Typeless),
+            Silk.NET.DXGI.Format.FormatR32G8X24Typeless => (Silk.NET.DXGI.Format.FormatD32FloatS8X24Uint, Silk.NET.DXGI.Format.FormatR32FloatX8X24Typeless),
+            _ => null,
+        };
+    }
+
+    public DepthTarget CreateDepthTarget(Vector2D<uint> size, Silk.NET.DXGI.Format format = Silk.NET.DXGI.Format.FormatR24G8Typeless)
+    {
+        var (depthFormat, readFormat) = DepthViewFormats(format) ?? throw new ArgumentException($"Unsupported depth format {format}");
         var textureDescription = new Texture2DDesc(
-            format: Silk.NET.DXGI.Format.FormatR24G8Typeless,
+            format: format,
             width: size.X,
             height: size.Y,
             mipLevels: 1,
@@ -27,7 +38,7 @@ public unsafe class ResourceFactory(
         ID3D11Texture2D* texture = null;
         device.Device->CreateTexture2D(ref textureDescription, null, ref texture).D3D11Check("CreateTexture2D");
         var depthStencilViewDesc = new DepthStencilViewDesc(
-            format: Silk.NET.DXGI.Format.FormatD24UnormS8Uint,
+            format: depthFormat,
             viewDimension: DsvDimension.Texture2D,
             texture2D: new Tex2DDsv(
                 mipSlice: 0
@@ -36,7 +47,7 @@ public unsafe class ResourceFactory(
         ID3D11DepthStencilView* depthStencilView = null;
         device.Device->CreateDepthStencilView((ID3D11Resource*)texture, ref depthStencilViewDesc, ref depthStencilView).D3D11Check("CreateDepthStencilView");
         var shaderResourceViewDescription = new ShaderResourceViewDesc(
-            format: Silk.NET.DXGI.Format.FormatR24UnormX8Typeless,
+            format: readFormat,
             viewDimension: Silk.NET.Core.Native.D3DSrvDimension.D3DSrvDimensionTexture2D,
             texture2D: new Tex2DSrv(
                 mostDetailedMip: 0,

@@ -397,7 +397,7 @@ public unsafe class Renderer(
 
         if (ShouldUseDepthTexture())
         {
-            var depthTarget = resources.SceneDepthTargets[eye.ToIndex()];
+            var depthTarget = resources.MatchSceneDepthTarget(eye, depth);
             context->CopyResource((ID3D11Resource*)depthTarget.Texture, (ID3D11Resource*)depth);
         }
     }

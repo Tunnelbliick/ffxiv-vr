@@ -56,6 +56,23 @@ public unsafe class Resources(
         SceneDepthTargets = [resourceFactory.CreateDepthTarget(size), resourceFactory.CreateDepthTarget(size)];
     }
 
+    public DepthTarget MatchSceneDepthTarget(Eye eye, ID3D11Texture2D* source)
+    {
+        var current = SceneDepthTargets[eye.ToIndex()];
+        var wanted = new Texture2DDesc();
+        var actual = new Texture2DDesc();
+        source->GetDesc(ref wanted);
+        current.Texture->GetDesc(ref actual);
+        if (wanted.Format == actual.Format || ResourceFactory.DepthViewFormats(wanted.Format) == null)
+        {
+            return current;
+        }
+        var replacement = resourceFactory.CreateDepthTarget(current.Size, wanted.Format);
+        SceneDepthTargets[eye.ToIndex()] = replacement;
+        current.Dispose();
+        return replacement;
+    }
+
     public void UpdateCamera(ID3D11DeviceContext* context, CameraConstants camera)
     {
         var cameraSpan = new Span<CameraConstants>(ref camera);
