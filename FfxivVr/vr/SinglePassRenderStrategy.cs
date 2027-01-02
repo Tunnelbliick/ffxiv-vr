@@ -21,7 +21,8 @@ public unsafe class SinglePassRenderStrategy(
     FfxivVrNative ffxivVrNative,
     DxDeviceContext dxDeviceContext,
     Configuration configuration,
-    IDalamudPluginInterface pluginInterface
+    IDalamudPluginInterface pluginInterface,
+    CommandReplay commandReplay
 ) : IRenderStrategy, IDisposable
 {
     public VRSessionData? VRSessionData { get; private set; }
@@ -188,7 +189,7 @@ public unsafe class SinglePassRenderStrategy(
         }
         ExecuteCommandsForEye(context, Eye.Left, executeOriginal);
         logger.Trace("ExecuteCommands replaying top-level call a second time");
-        ExecuteCommandsForEye(context, Eye.Right, executeOriginal);
+        commandReplay.Run(() => ExecuteCommandsForEye(context, Eye.Right, executeOriginal));
     }
 
     private void ExecuteCommandsForEye(ImmediateContext* context, Eye eye, System.Action executeOriginal)

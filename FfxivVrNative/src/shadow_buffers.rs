@@ -29,6 +29,10 @@ impl ShadowBuffers {
             .or_insert_with(|| buffer_byte_width(resource))
     }
 
+    pub(crate) fn end_frame(&mut self) {
+        self.byte_widths.clear();
+    }
+
     pub(crate) fn begin_map(
         &mut self,
         resource: *mut c_void,
@@ -100,4 +104,33 @@ fn buffer_byte_width(resource: *mut c_void) -> Option<u32> {
     let mut desc = D3D11_BUFFER_DESC::default();
     unsafe { typed.GetDesc(&mut desc) };
     Some(desc.ByteWidth)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn forgets_buffer_sizes_every_frame() {
+        let mut shadow_buffers = ShadowBuffers::default();
+        shadow_buffers
+            .byte_widths
+            .insert(std::ptr::dangling_mut(), Some(64));
+        shadow_buffers.end_frame();
+        assert!(shadow_buffers.byte_widths.is_empty());
+    }
+
+    #[test]
+    fn a_larger_buffer_at_the_same_address_gets_a_larger_shadow() {
+        let mut shadow_buffers = ShadowBuffers::default();
+        let resource = std::ptr::dangling_mut();
+        shadow_buffers.begin_map(resource, 0, 64);
+        shadow_buffers.begin_map(resource, 0, 256);
+        assert_eq!(
+            shadow_buffers
+                .take_pending(resource, 0)
+                .map(|(_, size)| size),
+            Some(256)
+        );
+    }
 }

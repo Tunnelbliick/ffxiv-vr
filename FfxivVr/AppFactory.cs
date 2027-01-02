@@ -107,6 +107,7 @@ public unsafe class AppFactory
         builder.Services.AddSingleton<SyncSkeletonModifier>();
         builder.Services.AddSingleton<BodySolver>();
         builder.Services.AddSingleton<CameraShake>();
+        builder.Services.AddSingleton<CommandReplay>();
         builder.Services.AddSingleton<PoseSyncClient>();
         builder.Services.AddSingleton<PoseSync>();
 

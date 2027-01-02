@@ -30,7 +30,8 @@ public unsafe class GameHooks(
     Configuration configuration,
     EndFrameDispatcher endFrameDispatcher,
     LetterboxModifier letterboxModifier,
-    PoseSync poseSync
+    PoseSync poseSync,
+    CommandReplay commandReplay
 ) : IDisposable
 {
     /**
@@ -70,6 +71,7 @@ public unsafe class GameHooks(
         InitializeHook(SetMatricesHook, nameof(SetMatricesHook));
         InitializeHook(RenderThreadSetRenderTargetHook, nameof(RenderThreadSetRenderTargetHook));
         InitializeHook(ExecuteCommandsHook, nameof(ExecuteCommandsHook));
+        InitializeHook(CreateUpscalerHook, nameof(CreateUpscalerHook));
         InitializeHook(RenderSkeletonListHook, nameof(RenderSkeletonListHook));
         InitializeHook(ProcessUICommandsAltHook, nameof(ProcessUICommandsAltHook));
         var loadMethod = Service<Dalamud.Dalamud>.Get().StartInfo.LoadMethod;
@@ -213,6 +215,19 @@ public unsafe class GameHooks(
         {
             ExecuteCommandsHook!.Original(context, commandListId, commandsExecutedCounter, renderCommands, renderCommandCount);
         });
+    }
+
+    private delegate byte CreateUpscalerDelegate(nint ownedParameters);
+    [Signature("48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 48 8B 59 20 4C 8B F1", DetourName = nameof(CreateUpscalerDetour))]
+    private Hook<CreateUpscalerDelegate>? CreateUpscalerHook = null;
+
+    private byte CreateUpscalerDetour(nint ownedParameters)
+    {
+        if (commandReplay.IsReplaying)
+        {
+            return 1;
+        }
+        return CreateUpscalerHook!.Original(ownedParameters);
     }
 
     private delegate void RenderSkeletonListDelegate(long RenderSkeletonLinkedList, float frameTiming);
