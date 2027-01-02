@@ -1,4 +1,4 @@
-# Fix the new renderer crashing the game when DLSS is on
-The renderer replays the command list for the right eye, which ran the game's self-deleting DLSS setup command twice. Also forget cached buffer sizes every frame, as the game reuses freed addresses.
+# Hide the body only on your own screen
+Hide Body set the game's hidden flag on the character, and PlayerSync holds back everything it shares while that is set, so others didn't see SizeWish carrying you. Clear only the visible bit of the body and weapons instead.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
