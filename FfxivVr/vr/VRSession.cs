@@ -90,6 +90,7 @@ public unsafe class VRSession(
     }
 
     private bool wasCarried;
+    private VRSessionData? shakenFrame;
 
     public void UpdateCamera(FFXIVClientStructs.FFXIV.Client.Graphics.Scene.Camera* camera)
     {
@@ -108,7 +109,18 @@ public unsafe class VRSession(
                 wasCarried = carried;
                 cameraShake.Restart();
             }
-            cameraShake.Update(lookAt, carried ? lookAt : gameState.GetFixedHeadPosition(), camera->Position.ToVector3D(), vrCamera.IsLastWrittenView(gameView) ? null : gameView, Now);
+            var frame = renderStrategy.VRSessionData;
+            var characterBase = gameState.GetCharacterBase();
+            cameraShake.Update(
+                lookAt,
+                carried && characterBase != null ? characterBase->Position.ToVector3D() : gameState.GetFixedHeadPosition(),
+                camera->Position.ToVector3D(),
+                vrCamera.IsLastWrittenView(gameView) ? null : gameView,
+                Now,
+                frame?.ViewScale.CharacterSize ?? 1,
+                carried,
+                sameFrame: frame != null && ReferenceEquals(frame, shakenFrame));
+            shakenFrame = frame;
         }
         renderStrategy.UpdateCamera(camera);
     }

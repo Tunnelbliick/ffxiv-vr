@@ -15,6 +15,12 @@ public class CameraShake
     public const float MaxScaledOffset = 2f;
     public static readonly float MaxScaledAngle = float.DegreesToRadians(30);
 
+    public const float PivotOffset = 0.04f;
+    public static readonly float PivotAngle = float.DegreesToRadians(1);
+    public const float MaxPivotOffset = 0.15f;
+    public static readonly float MaxPivotAngle = float.DegreesToRadians(4);
+
+    private readonly PivotShake pivot = new();
     private double? testStart;
     private ShakeSource testSource;
     private Matrix4X4<float>? lastView;
@@ -33,10 +39,21 @@ public class CameraShake
     public float RawPitch { get; private set; }
     public float RawYaw { get; private set; }
     public float RawRoll { get; private set; }
+    public Vector3D<float> Pivot { get; private set; }
     public float PeakOffset { get; private set; }
     public float PeakAngle { get; private set; }
 
-    public void Update(Vector3D<float> lookAt, Vector3D<float> anchor, Vector3D<float> cameraPosition, Matrix4X4<float>? gameView, double now)
+    public void Update(Vector3D<float> lookAt, Vector3D<float> anchor, Vector3D<float> cameraPosition, Matrix4X4<float>? gameView, double now, float size = 1, bool carried = false, bool sameFrame = false)
+    {
+        var shown = (Offset, EyeOffset, Pitch, Yaw, Roll, Pivot);
+        Measure(lookAt, anchor, cameraPosition, gameView, now, size, carried);
+        if (sameFrame)
+        {
+            (Offset, EyeOffset, Pitch, Yaw, Roll, Pivot) = shown;
+        }
+    }
+
+    private void Measure(Vector3D<float> lookAt, Vector3D<float> anchor, Vector3D<float> cameraPosition, Matrix4X4<float>? gameView, double now, float size, bool carried)
     {
         if (gameView is { } fresh)
         {
@@ -50,8 +67,17 @@ public class CameraShake
                 gameView = ShakeTest.ShakeView(baseView, cameraPosition, lookAt, shakenLookAt, testSource, t);
             }
             lookAt = shakenLookAt;
+            var shift = ShakeTest.ShiftPivot(testSource, t);
+            lookAt += shift;
+            cameraPosition += shift;
+            if (gameView is { } unshifted)
+            {
+                gameView = Matrix4X4.CreateTranslation(-shift) * unshifted;
+            }
         }
-        RawOffset = lookAt - anchor;
+        pivot.Update(lookAt, cameraPosition, anchor, size, now, carried);
+        Pivot = pivot.Shake;
+        RawOffset = carried ? Vector3D<float>.Zero : lookAt - anchor;
         if (gameView is { } view)
         {
             RawEyeOffset = ExtractEye(view) - cameraPosition;
@@ -64,7 +90,7 @@ public class CameraShake
             lastUpdate = null;
             RawEyeOffset = Vector3D<float>.Zero;
             RawPitch = RawYaw = RawRoll = 0;
-            Offset = EyeOffset = Vector3D<float>.Zero;
+            Offset = EyeOffset = Pivot = Vector3D<float>.Zero;
             Pitch = Yaw = Roll = 0;
             return;
         }
@@ -90,7 +116,7 @@ public class CameraShake
             angleChange *= 1 - amount;
         }
 
-        Offset = ClampLength(RawOffset - offsetAverage, MaxOffset);
+        Offset = ClampLength((RawOffset - offsetAverage) * (1 - pivot.Share), MaxOffset);
         EyeOffset = ClampLength(RawEyeOffset - eyeAverage, MaxOffset);
         Pitch = Math.Clamp(angleChange.X, -MaxAngle, MaxAngle);
         Yaw = Math.Clamp(angleChange.Y, -MaxAngle, MaxAngle);
@@ -104,6 +130,23 @@ public class CameraShake
     public void Restart()
     {
         lastUpdate = null;
+        pivot.Restart();
+    }
+
+    public Vector3D<float> RawPivotShake(Vector3D<float> lookAt)
+    {
+        return pivot.RawShake(lookAt);
+    }
+
+    public Vector3D<float> ScaledPivotOffset(float strength)
+    {
+        return Pivot * MathF.Min(PivotOffset * strength, MaxPivotOffset);
+    }
+
+    public Matrix4X4<float> PivotRotationMatrix(float strength, float cameraYaw)
+    {
+        var local = Vector3D.Transform(Pivot, MathFactory.YRotation(-cameraYaw)) * MathF.Min(PivotAngle * strength, MaxPivotAngle);
+        return Matrix4X4.CreateRotationZ(local.X / 2) * Matrix4X4.CreateRotationX(local.Y);
     }
 
     private static Vector3D<float> Follow(Vector3D<float> average, Vector3D<float> raw, float amount, bool restart)

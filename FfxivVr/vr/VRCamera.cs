@@ -107,13 +107,15 @@ CameraShake cameraShake
 
     internal Matrix4X4<float> ComputeGameViewMatrix(View view, VRCameraMode cameraMode, GameCamera gameCamera, ViewScale viewScale)
     {
+        gameCamera = gameCamera.Moved(-cameraShake.RawPivotShake(gameCamera.LookAt));
         var cameraPosition = cameraMode.GetCameraPosition(gameCamera);
         var shakeRotation = Matrix4X4<float>.Identity;
         if (configuration.CameraShake > 0)
         {
             var shakeOffset = cameraShake.ScaledOffset(configuration.CameraShake) * cameraMode.ShakeOffsetAxes + cameraShake.ScaledEyeOffset(configuration.CameraShake);
             cameraPosition += shakeOffset * viewScale.ShakeScale;
-            shakeRotation = cameraShake.RotationMatrix(configuration.CameraShake);
+            cameraPosition += ToGameUnits(cameraShake.ScaledPivotOffset(configuration.CameraShake), viewScale);
+            shakeRotation = cameraShake.RotationMatrix(configuration.CameraShake) * cameraShake.PivotRotationMatrix(configuration.CameraShake, cameraMode.GetYRotation(gameCamera));
         }
 
         var gameViewMatrix = shakeRotation * cameraMode.GetRotationMatrix(gameCamera) * Matrix4X4.CreateTranslation(cameraPosition);

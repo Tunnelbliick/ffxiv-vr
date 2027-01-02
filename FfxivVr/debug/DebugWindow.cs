@@ -87,6 +87,7 @@ public class DebugWindow : Window
         ImGui.Text($"Shake camera matrix offset: {cameraShake.RawEyeOffset.X:F3}, {cameraShake.RawEyeOffset.Y:F3}, {cameraShake.RawEyeOffset.Z:F3}");
         ImGui.Text($"Shake offset: look-at {cameraShake.Offset.Length:F3}, matrix {cameraShake.EyeOffset.Length:F3} (peak {cameraShake.PeakOffset:F3})");
         ImGui.Text($"Shake angles: pitch {float.RadiansToDegrees(cameraShake.Pitch):F2}°, yaw {float.RadiansToDegrees(cameraShake.Yaw):F2}°, roll {float.RadiansToDegrees(cameraShake.Roll):F2}° (peak {float.RadiansToDegrees(cameraShake.PeakAngle):F2}°)");
+        ImGui.Text($"Whole camera shake: {cameraShake.Pivot.Length:F2}");
         ImGui.Text("Test camera shake:");
         ImGui.SameLine();
         ImGui.TextDisabled("(?)");
@@ -102,6 +103,8 @@ public class DebugWindow : Window
         ShakeTestButton("Roll", ShakeSource.CameraRoll);
         ImGui.SameLine();
         ShakeTestButton("Full quake", ShakeSource.Quake);
+        ImGui.SameLine();
+        ShakeTestButton("Whole camera (SizeWish)", ShakeSource.Pivot);
         var gameCamera = gameState.GetActiveCamera();
         var charBase = gameState.GetCharacterBaseExtended();
         var charOrGpose = gameState.getCharacterOrGpose();

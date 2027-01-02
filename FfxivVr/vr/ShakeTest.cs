@@ -10,6 +10,7 @@ public enum ShakeSource
     CameraPosition = 2,
     CameraRotation = 4,
     CameraRoll = 8,
+    Pivot = 16,
     Quake = CameraPosition | CameraRotation | CameraRoll,
 }
 
@@ -18,6 +19,7 @@ public static class ShakeTest
     public const float Seconds = 1.2f;
     private const float DecaySeconds = 0.3f;
     public const float Height = 0.06f;
+    public const float PivotHeight = 0.3f;
     public static readonly float Angle = float.DegreesToRadians(1);
 
     private static float Wave(float t, float amplitude, float hertz)
@@ -33,6 +35,13 @@ public static class ShakeTest
     public static Vector3D<float> ShakeLookAt(Vector3D<float> lookAt, ShakeSource source, float t)
     {
         return source.HasFlag(ShakeSource.LookAt) ? lookAt + new Vector3D<float>(0, Bounce(t), 0) : lookAt;
+    }
+
+    public static Vector3D<float> ShiftPivot(ShakeSource source, float t)
+    {
+        return source.HasFlag(ShakeSource.Pivot)
+            ? new Vector3D<float>(Wave(t, PivotHeight / 2, 11), Wave(t, PivotHeight, 16), 0)
+            : Vector3D<float>.Zero;
     }
 
     private static Quaternion<float> Turn(Vector3D<float> from, Vector3D<float> to)

@@ -16,6 +16,11 @@ public class GameCamera(Vector3D<float> position, Vector3D<float> lookAt, Vector
 
     public float? YRotation = yRotation;
 
+    public GameCamera Moved(Vector3D<float> offset)
+    {
+        return new GameCamera(Position + offset, LookAt + offset, HeadPosition, FixedHeadPosition, YRotation, HeadAnchor);
+    }
+
     public virtual float GetYRotation()
     {
         return YRotation ?? -MathF.PI / 2 - MathF.Atan2(GameCameraForwardVector.Z, GameCameraForwardVector.X);
