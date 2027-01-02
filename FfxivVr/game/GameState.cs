@@ -61,6 +61,11 @@ public unsafe class GameState(
         return (Character*)player!.Address;
     }
 
+    public bool IsLocalOrGposeCharacter(Character* character)
+    {
+        return character != null && ((nint)character == objectTable.LocalPlayer?.Address || character == GetGposeTarget());
+    }
+
     public CharacterBase* GetCharacterBase()
     {
         Character* character = getCharacterOrGpose();

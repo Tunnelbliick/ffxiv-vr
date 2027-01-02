@@ -39,7 +39,8 @@ public unsafe class VRSession(
     NameplateModifier nameplateModifier,
     PoseSync poseSync,
     CameraShake cameraShake,
-    WaitFrameService waitFrameService
+    WaitFrameService waitFrameService,
+    BodyHider bodyHider
 )
 {
     private readonly BodyYaw bodyYaw = new();
@@ -139,6 +140,7 @@ public unsafe class VRSession(
 
     public void UpdateVisibility()
     {
+        bodyHider.Update(ShouldHideBody());
         if (Conditions.Instance()->OccupiedInCutSceneEvent)
         {
             return;
@@ -146,6 +148,11 @@ public unsafe class VRSession(
         gameModifier.SampleAnimatedPose();
         UpdateTrackedBody();
         gameModifier.HideHeadMesh();
+    }
+
+    private bool ShouldHideBody()
+    {
+        return configuration.HideBodyInFirstPerson && firstPersonManager.IsFirstPerson && !gameState.IsInCutscene() && !gameState.IsBetweenAreas();
     }
 
     private void UpdateTrackedBody()
@@ -364,13 +371,6 @@ public unsafe class VRSession(
         if (gameState.IsInCutscene() || gameState.IsBetweenAreas())
         {
             return shouldDraw;
-        }
-        if (firstPersonManager.IsFirstPerson && configuration.HideBodyInFirstPerson)
-        {
-            if (gameState.IsPlayer(gameObject->EntityId))
-            {
-                return false;
-            }
         }
         if (shouldDraw)
         {
