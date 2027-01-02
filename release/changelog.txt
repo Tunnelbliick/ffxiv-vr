@@ -1,2 +1,4 @@
-# Copy the game's depth when SizeWish makes it 32-bit
+# Fix the new renderer crashing the game when DLSS is on
+The renderer replays the command list for the right eye, which ran the game's self-deleting DLSS setup command twice. Also forget cached buffer sizes every frame, as the game reuses freed addresses.
+
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
